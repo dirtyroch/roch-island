@@ -26,22 +26,22 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
   const shot = (page, name) => page.screenshot({ path: path.join(out, name + '.png') });
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   // wait for a visible target, then tap it; retry once if a re-render swapped the node mid-tap
-  async function tp(page, sel) {
+  async function tp(page, sel, done) {
     if (process.env.DEBUG) console.log('tap', sel);
     for (let i = 0; i < 3; i++) {
-      try { await page.waitForSelector(sel, { visible: true, timeout: 5000 }); await page.tap(sel); return; } catch (e) { if (i === 2) throw new Error(sel + ': ' + e.message); await sleep(120); }
+      try { await page.waitForSelector(sel, { visible: true, timeout: 5000 }); await page.tap(sel); return; } catch (e) { if (done && done()) return; if (i === 2) throw new Error(sel + ': ' + e.message); await sleep(120); }
     }
   }
   const steps = [];
   try {
-    const host = await mk();
+    const host = await mk(); globalThis.__host = host;
     await host.goto(url);
     await shot(host, '01-home');
     await host.type('#name', 'Mike');
     await tp(host, '#btn-create');
     await host.waitForSelector('#lobby:not(.hidden)');
     const code = await host.$eval('#room-code', e => e.textContent);
-    const sis = await mk();
+    const sis = await mk(); globalThis.__sis = sis;
     await sis.goto(`${url}/r/${code}`);
     await sis.waitForSelector('#btn-join'); await sleep(300); await shot(sis, '01b-sis-link');
     await sis.type('#name', 'Sis');
@@ -64,7 +64,7 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     async function tapFirst(page, sel) {
       await page.waitForSelector(sel);
       await tapIn(page, sel, 'mid');
-      await page.waitForSelector('#confirm:not(.hidden)');
+      await page.waitForSelector('#confirm:not(.hidden)'); await sleep(400);
       await tp(page, '#confirm-yes');
     }
     // tap the centre of the n-th matching SVG node, measured in-page right before tapping
@@ -96,6 +96,7 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     steps.push('setup by tapping OK');
     // play turns via UI until the host has had a few turns
     let hostTurns = 0;
+    const flags = {};
     guard = 0;
     while (hostTurns < 4 && g().phase !== 'over' && guard++ < 400) {
       const s = g();
@@ -116,13 +117,34 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
       if (s.current > 1 || s.step === 'discard') { await sleep(50); continue; }
       const page = pages[s.current];
       const before = s.logN + s.step + s.turnNo;
-      if (s.step === 'roll') { await page.waitForSelector('#a-roll'); await tp(page, '#a-roll'); }
+      if (s.step === 'roll' && s.current === 0 && hostTurns === 2 && !flags.knight) {
+        flags.knight = true;
+        // harness: give the host an old Knight and play it from the Cards sheet before rolling
+        s.players[0].dev.push({ type: 'knight', turn: 0 }); srv.refresh(code);
+        await sleep(150); await tp(page, '#a-dev'); await tp(page, '[data-play="knight"]:not([disabled])');
+        const t0 = Date.now(); while (g().step !== 'robber' && Date.now() - t0 < 3000) await sleep(20);
+        if (g().players[0].knights !== 1) throw new Error('knight via UI failed');
+        steps.push('played a Knight before rolling via UI');
+        continue;
+      }
+      if (s.step === 'main' && s.current === 0 && hostTurns === 3 && !flags.yop) {
+        flags.yop = true;
+        s.players[0].dev.push({ type: 'yearOfPlenty', turn: 0 }); srv.refresh(code);
+        const ore0 = s.players[0].hand.ore;
+        await sleep(150); await tp(page, '#a-dev'); await tp(page, '[data-play="yearOfPlenty"]:not([disabled])');
+        await tp(page, '[data-yp="ore"]'); await sleep(80); await tp(page, '[data-yp="ore"]'); await sleep(80);
+        await shot(page, '18-year-of-plenty'); await tp(page, '#yp-go');
+        const t0 = Date.now(); while (g().players[0].hand.ore < ore0 + 2 && Date.now() - t0 < 3000) await sleep(20);
+        if (g().players[0].hand.ore < ore0 + 2) throw new Error('year of plenty via UI failed');
+        steps.push('played Year of Plenty via UI');
+      }
+      if (s.step === 'roll') { await tp(page, '#a-roll'); }
       else if (s.step === 'robber') {
         await page.waitForSelector('.tile.pick');
         await tapIn(page, '.tile.pick', 3, 0.8);
         await sleep(120);
         if (await page.$('#sheet:not(.hidden) [data-vic]')) { await shot(page, '08-steal-pick'); await tp(page, '[data-vic]'); }
-        else { await page.waitForSelector('#confirm:not(.hidden)'); await shot(page, '08-bandit'); await tp(page, '#confirm-yes'); }
+        else { await page.waitForSelector('#confirm:not(.hidden)'); await sleep(400); await shot(page, '08-bandit'); await tp(page, '#confirm-yes'); }
       } else if (s.step === 'main') {
         if (s.current === 0) {
           hostTurns++;
@@ -202,7 +224,7 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
             await sleep(150); await shot(host, '17-after-building');
           }
         }
-        await page.waitForSelector('#a-end'); await tp(page, '#a-end');
+        await page.waitForSelector('#a-end'); { const turn0 = g().turnNo; await tp(page, '#a-end', () => g().turnNo !== turn0); }
       } else { await sleep(50); continue; }
       const t0 = Date.now();
       while ((g().logN + g().step + g().turnNo) === before && Date.now() - t0 < 3000) await sleep(20);
@@ -217,11 +239,27 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     // landscape-ish small phone check
     await host.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await sleep(200); await shot(host, '12-small-phone');
+    // game-over screen (forced by the harness)
+    await host.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    g().phase = 'over'; g().step = 'over'; g().winner = 0; if (room.timer) { clearTimeout(room.timer); room.timer = null; }
+    srv.refresh(code);
+    await host.waitForSelector('#ov-again'); await sleep(200); await shot(host, '19-game-over');
+    await sis.waitForSelector('#ov-home');
+    await tp(host, '#ov-again');
+    await host.waitForFunction(() => document.querySelector('#status') && /placing|tap a glowing/.test(document.querySelector('#status').textContent));
+    steps.push('game over screen + rematch OK');
     console.log(steps.join('\n'));
     console.log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser errors');
     console.log('screens in', out);
   } catch (e) {
     console.log(steps.join('\n')); console.error(e); console.log(errors.join('\n'));
+    try {
+      const r = [...srv.rooms.values()][0];
+      console.log('server step', r.game && r.game.step, 'current', r.game && r.game.current, 'trade', JSON.stringify(r.game && r.game.trade));
+      for (const pg of (await browser.browserContexts()).flatMap(() => [])) void pg;
+    } catch { /* ignore */ }
+    try { console.log('host ui:', await (globalThis.__host).evaluate(() => document.getElementById('status').textContent + ' | ' + document.getElementById('actions').innerText.replace(/\n/g, ' / ') + ' | sheet:' + !document.getElementById('sheet').classList.contains('hidden'))); } catch (x) { console.log('no host ui', x.message); }
+    try { await (globalThis.__host).screenshot({ path: path.join(out, 'zz-fail-host.png') }); await (globalThis.__sis).screenshot({ path: path.join(out, 'zz-fail-sis.png') }); } catch { /* ignore */ }
     process.exitCode = 1;
   } finally { await browser.close(); srv.close(); }
 })();

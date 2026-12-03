@@ -253,6 +253,8 @@
     }
   }
   svg.addEventListener('pointerup', endPtr);
+  // Stop the browser's follow-up "click" after a board tap from landing on a sheet or confirm bar we just opened.
+  svg.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   svg.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); gesture = null; });
   svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
   const centerZoom = (f) => { const r = svg.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); };
@@ -289,7 +291,9 @@
   function showConfirm(text, yes, fn) {
     $('confirm-text').textContent = text; $('confirm-yes').textContent = yes;
     $('confirm').classList.remove('hidden');
+    const shownAt = Date.now();
     $('confirm-yes').onclick = () => {
+      if (Date.now() - shownAt < 350) return; // ignore a ghost click from the tap that opened it
       hideConfirm(); st.sel = null;
       if (['road', 'settlement', 'city'].includes(st.mode)) st.mode = null; // one build per pick; tap Build again for more
       fn();
@@ -435,11 +439,11 @@
     if (kind === 'discard') st.draft.cards = zero();
     if (kind === 'dev') st.draft.pick = [];
     $('sheet').classList.remove('hidden'); $('sheet-bg').classList.remove('hidden');
-    $('sheet')._html = null;
+    $('sheet')._html = null; st.sheetAt = Date.now();
     refreshSheet();
   }
   function closeSheet() { st.sheet = null; $('sheet').classList.add('hidden'); $('sheet-bg').classList.add('hidden'); }
-  $('sheet-bg').onclick = () => { if (st.sheet !== 'discard') closeSheet(); };
+  $('sheet-bg').onclick = () => { if (st.sheet !== 'discard' && Date.now() - (st.sheetAt || 0) > 450) closeSheet(); };
   const zero = () => ({ wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 });
   const costText = (c) => Object.entries(c).map(([r, n]) => A.RES_EMOJI[r].repeat(n)).join('');
   function stepper(name, b, max) {
