@@ -1,0 +1,26 @@
+{
+  "name": "roch-island",
+  "version": "1.0.0",
+  "description": "Roch Island: a build-and-trade island board game for 2-4 phones. Room codes, no accounts, bots fill empty seats.",
+  "main": "server.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "sim": "node scripts/sim.js 1000",
+    "playtest": "node scripts/playtest.js",
+    "screens": "node scripts/screens.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.10.0",
+    "socket.io-client": "^4.8.1"
+  },
+  "engines": { "node": ">=20" }
+}

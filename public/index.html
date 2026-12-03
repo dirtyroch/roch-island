@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d4e63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Roch Island</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <!-- HOME -->
+  <section id="home" class="screen">
+    <div class="home-card">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="-50 -50 100 100"><g id="logo-hexes"></g></svg>
+      </div>
+      <h1>Roch Island</h1>
+      <p class="tag">Build, trade and settle the island. 3–4 players, one phone each. Bots fill empty seats.</p>
+      <label class="field"><span>Your name</span><input id="name" maxlength="16" autocomplete="nickname" placeholder="Name"></label>
+      <button id="btn-create" class="big primary">Start a new game</button>
+      <div class="or">or join one</div>
+      <div class="join-row">
+        <input id="code" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" inputmode="text">
+        <button id="btn-join" class="big">Join</button>
+      </div>
+      <button id="btn-rules" class="link">How to play</button>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobby" class="screen hidden">
+    <div class="lobby-card">
+      <div class="room-code-label">Room code</div>
+      <div id="room-code" class="room-code">----</div>
+      <img id="qr" class="qr" alt="QR code to join">
+      <button id="btn-share" class="big">Share invite link</button>
+      <h2>Players</h2>
+      <ul id="seat-list" class="seat-list"></ul>
+      <div id="host-tools">
+        <button id="btn-bot" class="big">+ Add a bot</button>
+        <button id="btn-start" class="big primary">Start game</button>
+      </div>
+      <p id="lobby-note" class="note"></p>
+      <button id="btn-leave" class="link">Leave room</button>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="screen hidden">
+    <header id="players" class="players"></header>
+    <div id="status" class="status"></div>
+    <div id="board-wrap" class="board-wrap">
+      <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="zoom">
+        <button id="z-in" aria-label="Zoom in">+</button>
+        <button id="z-out" aria-label="Zoom out">−</button>
+        <button id="z-fit" aria-label="Fit board">⤢</button>
+      </div>
+      <div id="dice" class="dice"></div>
+      <button id="btn-log" class="log-btn" aria-label="Game log">📜</button>
+      <div id="toast" class="toast"></div>
+      <div id="confirm" class="confirm hidden">
+        <span id="confirm-text"></span>
+        <button id="confirm-yes" class="primary">Build</button>
+        <button id="confirm-no">Cancel</button>
+      </div>
+    </div>
+    <div id="trade-banner" class="trade-banner hidden"></div>
+    <div id="hand" class="hand"></div>
+    <nav id="actions" class="actions"></nav>
+  </section>
+
+  <div id="sheet-bg" class="sheet-bg hidden"></div>
+  <div id="sheet" class="sheet hidden" role="dialog"></div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/art.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

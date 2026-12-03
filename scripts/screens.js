@@ -1,0 +1,227 @@
+'use strict';
+// Drives the real UI on a phone-sized headless Chrome: host + bots, setup by tapping, roll, build/trade/cards sheets.
+// Usage: CHROME=/usr/bin/google-chrome node scripts/screens.js [outDir]
+const path = require('path');
+const fs = require('fs');
+const puppeteer = require('puppeteer-core');
+const { createGameServer } = require('../server');
+
+setTimeout(() => { console.error('screens: global timeout'); process.exit(2); }, Number(process.env.SCREENS_TIMEOUT || 150000)).unref();
+(async () => {
+  const out = process.argv[2] || path.join(__dirname, '..', 'screens');
+  fs.mkdirSync(out, { recursive: true });
+  const srv = createGameServer({ botDelay: 40 });
+  await new Promise(r => srv.listen(0, r));
+  const url = `http://localhost:${srv.server.address().port}`;
+  const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
+  const errors = [];
+  const mk = async () => {
+    const ctx = await browser.createBrowserContext();
+    const page = await ctx.newPage();
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    return page;
+  };
+  const shot = (page, name) => page.screenshot({ path: path.join(out, name + '.png') });
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  // wait for a visible target, then tap it; retry once if a re-render swapped the node mid-tap
+  async function tp(page, sel) {
+    if (process.env.DEBUG) console.log('tap', sel);
+    for (let i = 0; i < 3; i++) {
+      try { await page.waitForSelector(sel, { visible: true, timeout: 5000 }); await page.tap(sel); return; } catch (e) { if (i === 2) throw new Error(sel + ': ' + e.message); await sleep(120); }
+    }
+  }
+  const steps = [];
+  try {
+    const host = await mk();
+    await host.goto(url);
+    await shot(host, '01-home');
+    await host.type('#name', 'Mike');
+    await tp(host, '#btn-create');
+    await host.waitForSelector('#lobby:not(.hidden)');
+    const code = await host.$eval('#room-code', e => e.textContent);
+    const sis = await mk();
+    await sis.goto(`${url}/r/${code}`);
+    await sis.waitForSelector('#btn-join'); await sleep(300); await shot(sis, '01b-sis-link');
+    await sis.type('#name', 'Sis');
+    await tp(sis, '#btn-join');
+    await host.waitForFunction(() => document.querySelectorAll('#seat-list li:not(.empty)').length === 2);
+    await tp(host, '#btn-bot');
+    await host.waitForFunction(() => document.querySelectorAll('#seat-list li:not(.empty)').length === 3);
+    await tp(host, '#btn-bot');
+    await host.waitForFunction(() => document.querySelectorAll('#seat-list li:not(.empty)').length === 4);
+    await shot(host, '02-lobby');
+    await tp(host, '#btn-start');
+    await host.waitForSelector('#game:not(.hidden)');
+    await host.waitForSelector('.hit-v');
+    await sleep(200);
+    await shot(host, '03-setup-settlement');
+    steps.push('lobby + start OK');
+    const room = srv.rooms.get(code);
+    const g = () => room.game;
+    // Each phone plays its setup by tapping highlighted spots + confirm.
+    async function tapFirst(page, sel) {
+      await page.waitForSelector(sel);
+      await tapIn(page, sel, 'mid');
+      await page.waitForSelector('#confirm:not(.hidden)');
+      await tp(page, '#confirm-yes');
+    }
+    // tap the centre of the n-th matching SVG node, measured in-page right before tapping
+    async function tapIn(page, sel, which, fy = 0.5) {
+      const pt = await page.evaluate((sel, which, fy) => {
+        const all = [...document.querySelectorAll(sel)];
+        if (!all.length) return null;
+        const el = which === 'mid' ? all[Math.floor(all.length / 2)] : all[Math.min(which, all.length - 1)];
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height * fy };
+      }, sel, which, fy);
+      if (!pt) throw new Error('nothing to tap for ' + sel);
+      await page.touchscreen.tap(pt.x, pt.y);
+    }
+    const pages = [host, sis];
+    let guard = 0;
+    while (g().phase === 'setup' && guard++ < 40) {
+      const seat = g().current;
+      if (seat > 1) { await sleep(60); continue; }
+      const page = pages[seat];
+      const step = g().step;
+      await page.waitForFunction((s) => document.querySelector(s === 'setupSettlement' ? '.hit-v' : '.hit-e'), {}, step);
+      const before = g().logN;
+      await tapFirst(page, step === 'setupSettlement' ? '.hit-v' : '.hit-e');
+      if (seat === 1 && step === 'setupRoad' && !fs.existsSync(path.join(out, '04-sis-after-road.png'))) { await sleep(150); await shot(sis, '04-sis-after-road'); }
+      const t0 = Date.now(); while (g().logN === before && Date.now() - t0 < 3000) await sleep(20);
+    }
+    if (g().phase !== 'main') throw new Error('setup did not finish via taps');
+    steps.push('setup by tapping OK');
+    // play turns via UI until the host has had a few turns
+    let hostTurns = 0;
+    guard = 0;
+    while (hostTurns < 4 && g().phase !== 'over' && guard++ < 400) {
+      const s = g();
+      if (process.env.DEBUG) console.log('loop', s.current, s.step, s.turnNo, hostTurns);
+      // sister: just roll / end turn / discard / robber via UI
+      for (const [i, page] of pages.entries()) {
+        if (s.step === 'discard' && s.pending.discard[i]) {
+          await page.waitForSelector('#dc-go');
+          let need = s.pending.discard[i];
+          for (const r of ['wood', 'brick', 'sheep', 'wheat', 'ore']) {
+            for (let k = 0; k < s.players[i].hand[r] && need > 0; k++, need--) { await tp(page, `[data-s="cards"][data-r="${r}"][data-d="1"]`); await sleep(60); }
+          }
+          await shot(page, '09-discard');
+          await tp(page, '#dc-go');
+          await sleep(100);
+        }
+      }
+      if (s.current > 1 || s.step === 'discard') { await sleep(50); continue; }
+      const page = pages[s.current];
+      const before = s.logN + s.step + s.turnNo;
+      if (s.step === 'roll') { await page.waitForSelector('#a-roll'); await tp(page, '#a-roll'); }
+      else if (s.step === 'robber') {
+        await page.waitForSelector('.tile.pick');
+        await tapIn(page, '.tile.pick', 3, 0.8);
+        await sleep(120);
+        if (await page.$('#sheet:not(.hidden) [data-vic]')) { await shot(page, '08-steal-pick'); await tp(page, '[data-vic]'); }
+        else { await page.waitForSelector('#confirm:not(.hidden)'); await shot(page, '08-bandit'); await tp(page, '#confirm-yes'); }
+      } else if (s.step === 'main') {
+        if (s.current === 0) {
+          hostTurns++;
+          if (hostTurns === 1) {
+            await sleep(300); await shot(host, '05-main-turn');
+            await tp(host, '#a-build'); await sleep(150); await shot(host, '06-build-sheet'); await tp(host, '#sx');
+            await tp(host, '#a-trade'); await sleep(150);
+            await tp(host, '#t-ply'); await sleep(100);
+            await shot(host, '07-trade-sheet'); await tp(host, '#sx');
+            await tp(host, '#a-dev'); await sleep(100); await shot(host, '07b-cards'); await tp(host, '#sx');
+            await tp(host, '#z-in'); await tp(host, '#z-in'); await sleep(100); await shot(host, '07c-zoomed'); await tp(host, '#z-fit');
+            await tp(host, '#btn-log'); await sleep(100); await shot(host, '07d-log'); await tp(host, '#sx');
+          }
+          if (hostTurns === 2) {
+            // test harness: hand the host a pile of cards so every UI path gets exercised once
+            const hp = g().players[0];
+            for (const r of ['wood', 'brick', 'sheep', 'wheat', 'ore']) { const n = 6 - hp.hand[r]; if (n > 0 && g().bank[r] >= n) { hp.hand[r] += n; g().bank[r] -= n; } }
+            g().log.push({ t: g().logN++, seat: null, text: '(test) host got cards' });
+            srv.refresh(code);
+            await host.waitForSelector('#a-build'); await sleep(150);
+            const n0 = Object.keys(g().roads).length;
+            await tp(host, '#a-build'); await sleep(150);
+            await host.waitForSelector('#b-road:not([disabled])');
+            await tp(host, '#b-road'); await sleep(150);
+            await shot(host, '10-road-mode');
+            await tapFirst(host, '.hit-e');
+            let t0 = Date.now(); while (Object.keys(g().roads).length === n0 && Date.now() - t0 < 3000) await sleep(20);
+            if (Object.keys(g().roads).length === n0) throw new Error('road via UI failed');
+            steps.push('built a road via UI');
+            // bank trade
+            const ore0 = g().players[0].hand.ore;
+            await tp(host, '#a-trade'); await sleep(150);
+            await tp(host, '[data-bg="wood"]'); await tp(host, '[data-bt="ore"]'); await sleep(50);
+            await shot(host, '13-bank-trade');
+            await tp(host, '#t-bdo');
+            t0 = Date.now(); while (g().players[0].hand.ore === ore0 && Date.now() - t0 < 3000) await sleep(20);
+            if (g().players[0].hand.ore !== ore0 + 1) throw new Error('bank trade via UI failed');
+            steps.push('bank trade via UI');
+            // player offer: sister answers from her phone (make sure she has a sheep to give)
+            if (!g().players[1].hand.sheep) { g().players[1].hand.sheep++; g().bank.sheep--; srv.refresh(code); }
+            await sleep(250); await tp(host, '#t-ply'); await sleep(80);
+            await tp(host, '[data-s="give"][data-r="ore"][data-d="1"]');
+            await tp(host, '[data-s="want"][data-r="sheep"][data-d="1"]');
+            await tp(host, '#t-offer');
+            await sis.waitForSelector('#tb-yes, #tb-no');
+            await sleep(150); await shot(sis, '14-sis-sees-offer');
+            if (await sis.$('#tb-yes:not([disabled])')) {
+              await tp(sis, '#tb-yes');
+              await host.waitForSelector('[data-with="1"]');
+              await sleep(100); await shot(host, '15-host-confirm');
+              await tp(host, '[data-with="1"]');
+              t0 = Date.now(); while (g().trade && Date.now() - t0 < 3000) await sleep(20);
+              if (g().trade) throw new Error('player trade via UI failed');
+              steps.push('player trade offer/accept/confirm via UI');
+            } else { await tp(sis, '#tb-no'); await sleep(200); await tp(host, '#tb-cancel'); steps.push('player trade offered (sister had no sheep)'); }
+            // buy a development card
+            const d0 = g().players[0].dev.length;
+            await tp(host, '#a-build'); await sleep(120); await tp(host, '#b-dev');
+            t0 = Date.now(); while (g().players[0].dev.length === d0 && Date.now() - t0 < 3000) await sleep(20);
+            if (g().players[0].dev.length !== d0 + 1) throw new Error('dev buy via UI failed');
+            steps.push('bought a dev card via UI');
+            await tp(host, '#a-dev'); await sleep(120); await shot(host, '16-cards'); await tp(host, '#sx');
+            // settlement if a spot is open
+            await tp(host, '#a-build'); await sleep(120);
+            if (await host.$('#b-set:not([disabled])')) {
+              const b0 = Object.keys(g().buildings).length;
+              await tp(host, '#b-set'); await sleep(120); await tapFirst(host, '.hit-v');
+              t0 = Date.now(); while (Object.keys(g().buildings).length === b0 && Date.now() - t0 < 3000) await sleep(20);
+              steps.push('built a settlement via UI: ' + (Object.keys(g().buildings).length > b0));
+            } else await tp(host, '#sx');
+            await tp(host, '#a-build'); await sleep(120);
+            if (await host.$('#b-city:not([disabled])')) {
+              await tp(host, '#b-city'); await sleep(120); await tapFirst(host, '.hit-v');
+              t0 = Date.now(); while (!Object.values(g().buildings).some(b => b.type === 'city') && Date.now() - t0 < 3000) await sleep(20);
+              steps.push('built a city via UI: ' + Object.values(g().buildings).some(b => b.type === 'city'));
+            } else await tp(host, '#sx');
+            await sleep(150); await shot(host, '17-after-building');
+          }
+        }
+        await page.waitForSelector('#a-end'); await tp(page, '#a-end');
+      } else { await sleep(50); continue; }
+      const t0 = Date.now();
+      while ((g().logN + g().step + g().turnNo) === before && Date.now() - t0 < 3000) await sleep(20);
+    }
+    steps.push(`played ${hostTurns} host turns via UI`);
+    // refresh the sister's phone mid-game
+    await sis.reload();
+    await sis.waitForSelector('#game:not(.hidden)');
+    await sis.waitForSelector('.pchip');
+    steps.push('sister refresh restored the game');
+    await shot(sis, '11-sis-after-refresh');
+    // landscape-ish small phone check
+    await host.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await sleep(200); await shot(host, '12-small-phone');
+    console.log(steps.join('\n'));
+    console.log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser errors');
+    console.log('screens in', out);
+  } catch (e) {
+    console.log(steps.join('\n')); console.error(e); console.log(errors.join('\n'));
+    process.exitCode = 1;
+  } finally { await browser.close(); srv.close(); }
+})();

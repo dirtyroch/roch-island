@@ -1,0 +1,57 @@
+# Roch Island
+
+A build-and-trade island board game for family night. Everyone plays on their own phone, joins with a 4-letter room code, and nobody needs an account. Bots fill the empty seats, so two or three people can still play a full 3–4 seat game.
+
+## What's in it
+
+Full base-game rules, enforced on the server:
+
+- 19-tile island, shuffled every game: 4 wood, 4 sheep, 4 wheat, 3 brick, 3 ore, 1 desert. Number tokens never put a 6 next to an 8 (or 6–6 / 8–8). 9 harbors: four 3:1 and one 2:1 for each resource.
+- Setup snake draft (1-2-3-4-4-3-2-1). The second settlement pays its starting resources.
+- Dice, production (settlement 1, city 2), the bank running short (one player gets what's left, two or more get nothing).
+- Rolling a 7: everyone over 7 cards discards half (rounded down), then the bandit moves to a new tile and steals a random card from a neighbor.
+- Roads, settlements (distance rule + must touch your road), cities, piece limits (15 / 5 / 4).
+- Development cards (25): 14 Knights, 5 Victory Points, 2 Road Building, 2 Year of Plenty, 2 Monopoly. One per turn, never on the turn you bought it, Knights can be played before rolling.
+- Bank trades at 4:1, harbors at 3:1 or 2:1, and player-to-player offers (offer to everyone, others accept or decline, you pick who to trade with).
+- Longest Road (5+, holder keeps ties, broken by opponent settlements, nobody holds it after a cut that leaves a tie) and Largest Army (3+, must beat the holder).
+- First to 10 points on their own turn wins. Hidden Victory Point cards count.
+
+Phone stuff: portrait layout, big buttons, tap a spot then confirm (so a stray tap never builds), pinch / drag / + − to zoom the board. Refreshing the page or losing signal puts you right back in your seat. The host can let a bot cover for someone whose phone died; the seat goes back to them the moment they reconnect.
+
+No timers, no fake urgency, no purchases.
+
+## Run it
+
+```bash
+npm install
+npm start            # http://localhost:3000
+```
+
+Open it on two phones on the same Wi-Fi with `http://<your-computer-ip>:3000`, or one phone plus bots.
+
+`BOT_DELAY` (ms, default 900) sets how fast bots move. `PORT` sets the port.
+
+## Tests
+
+```bash
+npm test             # rules engine + socket server tests (node --test)
+npm run sim          # 1000 bot-only games straight through the rules engine
+npm run playtest     # full games over real sockets with a mid-game phone refresh
+npm run screens      # drives the UI in a phone-sized headless Chrome, saves screenshots to screens/
+```
+
+`npm run screens` needs Chrome (`CHROME=/path/to/chrome`, default `/usr/bin/google-chrome`).
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `lib/board.js` | Board geometry: 19 hexes, 54 corners, 72 edges, coast order for harbors |
+| `lib/engine.js` | Rules engine. `newGame`, `apply(state, seat, action)`, `viewFor(state, seat)` (hides other hands) |
+| `lib/bot.js` | Simple bot players. They only ever send the same actions a phone does |
+| `server.js` | Express + Socket.IO rooms, room codes, reconnect, bot turns |
+| `public/` | The phone client (plain HTML/CSS/JS, SVG board art) |
+
+## Deploy on Render
+
+`render.yaml` is a Blueprint for a free Node web service named `roch-island` with a `/healthz` health check. In Render: **New + → Blueprint**, pick this repo. Free services sleep after a while without traffic; the first visit can take up to a minute, and open games are lost when the server sleeps or restarts. While a game is open, every phone pings `/healthz` every few minutes to keep it awake.

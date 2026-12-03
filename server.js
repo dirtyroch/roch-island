@@ -1,0 +1,263 @@
+'use strict';
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+const QRCode = require('qrcode');
+const E = require('./lib/engine');
+const { decide } = require('./lib/bot');
+
+const COLORS = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8'];
+const COLOR_NAMES = ['Red', 'Blue', 'Orange', 'Purple'];
+const BOT_NAMES = ['Bot Bubba', 'Bot Dottie', 'Bot Earl', 'Bot Lulu', 'Bot Hank', 'Bot Pearl'];
+const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ';
+const MAX_SEATS = 4;
+const MIN_SEATS = 3;
+const ROOM_TTL = 1000 * 60 * 60 * 12;
+
+function cleanName(s) {
+  return String(s || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+}
+const validId = (id) => typeof id === 'string' && /^[a-z0-9-]{8,40}$/i.test(id);
+
+function createGameServer(opts = {}) {
+  const botDelay = Number(opts.botDelay ?? process.env.BOT_DELAY ?? 900);
+  const rnd = opts.rnd || Math.random;
+  const rooms = new Map();
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+  app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+  const { GEO } = require('./lib/board');
+  const geoJson = JSON.stringify({
+    hexes: GEO.hexes.map(h => ({ x: h.x, y: h.y, vertices: h.vertices })),
+    vertices: GEO.vertices.map(v => ({ x: v.x, y: v.y })),
+    edges: GEO.edges.map(e => ({ v: e.v })),
+  });
+  app.get('/geo.json', (_req, res) => res.type('json').set('Cache-Control', 'public, max-age=86400').send(geoJson));
+  app.get('/r/:code', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+  app.get('/qr/:code.svg', async (req, res) => {
+    const code = String(req.params.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    const proto = req.get('x-forwarded-proto') || req.protocol;
+    try {
+      const svg = await QRCode.toString(`${proto}://${req.get('host')}/r/${code}`, { type: 'svg', margin: 1, color: { dark: '#1d2b36', light: '#fff8ec' } });
+      res.type('image/svg+xml').send(svg);
+    } catch { res.status(500).end(); }
+  });
+
+  const server = http.createServer(app);
+  const io = new Server(server, { maxHttpBufferSize: 1e5, pingInterval: 10000, pingTimeout: 20000 });
+
+  function newCode() {
+    let c;
+    do { c = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(rnd() * CODE_CHARS.length)]).join(''); } while (rooms.has(c));
+    return c;
+  }
+  function freeColor(room) { return COLORS.findIndex(c => !room.seats.some(s => s.color === c)); }
+
+  function newRoom(host) {
+    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0 };
+    rooms.set(room.code, room);
+    return room;
+  }
+  function addHuman(room, id, name) {
+    const ci = freeColor(room);
+    room.seats.push({ id, name: name || `Player ${room.seats.length + 1}`, color: COLORS[ci], colorName: COLOR_NAMES[ci], bot: false, auto: false, connected: true });
+  }
+  function addBot(room) {
+    const used = new Set(room.seats.map(s => s.name));
+    const name = BOT_NAMES.find(n => !used.has(n)) || 'Bot';
+    const ci = freeColor(room);
+    room.seats.push({ id: 'bot-' + Math.random().toString(36).slice(2, 10), name, color: COLORS[ci], colorName: COLOR_NAMES[ci], bot: true, auto: true, connected: true });
+  }
+  const seatOf = (room, pid) => room.seats.findIndex(s => s.id === pid);
+
+  function roomView(room) {
+    return {
+      code: room.code, hostId: room.hostId, started: !!room.game,
+      seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, bot: s.bot, auto: s.auto, connected: s.connected })),
+    };
+  }
+  function broadcast(room) {
+    room.touched = Date.now();
+    const rv = roomView(room);
+    for (const [sid, pid] of room.sockets) {
+      const sock = io.sockets.sockets.get(sid);
+      if (!sock) { room.sockets.delete(sid); continue; }
+      const seat = seatOf(room, pid);
+      sock.emit('state', { you: pid, room: rv, game: room.game ? E.viewFor(room.game, seat >= 0 ? seat : null) : null });
+    }
+    scheduleBots(room);
+  }
+
+  // Bots (and seats a host handed to a bot) act one step at a time with a short delay.
+  function scheduleBots(room) {
+    if (room.timer || !room.game || room.game.phase === 'over') return;
+    const g = room.game;
+    const cand = new Set(E.waitingOn(g));
+    if (g.trade) g.players.forEach((_, i) => cand.add(i));
+    const ready = [...cand].filter(i => room.seats[i] && room.seats[i].auto);
+    if (!ready.length) return;
+    room.timer = setTimeout(() => {
+      room.timer = null;
+      if (!rooms.has(room.code) || !room.game || room.game.phase === 'over') return;
+      for (const i of ready) {
+        if (!room.seats[i] || !room.seats[i].auto) continue;
+        let a;
+        try { a = decide(room.game, i); } catch (e) { a = null; console.error('bot decide', e); }
+        if (!a) continue;
+        try { E.apply(room.game, i, a); } catch (e) {
+          room.errors++;
+          console.error('bot move rejected', a, e.message);
+          if (room.game.step === 'main' && room.game.current === i) { try { E.apply(room.game, i, { type: 'endTurn' }); } catch { /* ignore */ } }
+        }
+        broadcast(room);
+        return;
+      }
+    }, g.trade && g.trade.from !== g.current ? botDelay : botDelay);
+  }
+
+  function startGame(room) {
+    const seed = Math.floor(rnd() * 2 ** 32);
+    room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, bot: s.bot })), seed);
+  }
+
+  io.on('connection', (socket) => {
+    let room = null, pid = null;
+    const oops = (msg) => socket.emit('oops', { msg });
+    function attach(r, id) {
+      room = r; pid = id;
+      r.sockets.set(socket.id, id);
+      socket.join(r.code);
+      const s = r.seats[seatOf(r, id)];
+      if (s) { s.connected = true; if (!s.bot && s.auto && s.autoBecause === 'away') { s.auto = false; s.autoBecause = null; } }
+    }
+    function detach() {
+      if (!room) return;
+      room.sockets.delete(socket.id);
+      const still = [...room.sockets.values()].includes(pid);
+      const s = room.seats[seatOf(room, pid)];
+      if (s && !still) s.connected = false;
+      const r = room; room = null;
+      broadcast(r);
+    }
+
+    socket.on('hello', (d = {}) => {
+      const code = String(d.code || '').toUpperCase();
+      const r = rooms.get(code);
+      if (!r || !validId(d.playerId)) return socket.emit('hello', { ok: false });
+      if (seatOf(r, d.playerId) < 0 && !(d.join && !r.game && r.seats.length < MAX_SEATS)) return socket.emit('hello', { ok: false, room: code, started: !!r.game, full: r.seats.length >= MAX_SEATS });
+      if (seatOf(r, d.playerId) < 0) addHuman(r, d.playerId, cleanName(d.name));
+      if (room && room !== r) detach();
+      attach(r, d.playerId);
+      socket.emit('hello', { ok: true, code: r.code });
+      broadcast(r);
+    });
+    socket.on('create', (d = {}) => {
+      if (!validId(d.playerId)) return oops('Reload the page and try again.');
+      if (room) detach();
+      const r = newRoom({ id: d.playerId });
+      addHuman(r, d.playerId, cleanName(d.name));
+      attach(r, d.playerId);
+      socket.emit('hello', { ok: true, code: r.code });
+      broadcast(r);
+    });
+    socket.on('join', (d = {}) => {
+      const code = String(d.code || '').toUpperCase().replace(/[^A-Z]/g, '');
+      const r = rooms.get(code);
+      if (!r) return oops('No room with that code.');
+      if (!validId(d.playerId)) return oops('Reload the page and try again.');
+      if (seatOf(r, d.playerId) < 0) {
+        if (r.game) return oops('That game already started.');
+        if (r.seats.length >= MAX_SEATS) return oops('That room is full (4 players).');
+        addHuman(r, d.playerId, cleanName(d.name));
+      }
+      if (room && room !== r) detach();
+      attach(r, d.playerId);
+      socket.emit('hello', { ok: true, code: r.code });
+      broadcast(r);
+    });
+    const hostOnly = () => room && room.hostId === pid;
+    socket.on('addBot', () => {
+      if (!hostOnly() || room.game) return;
+      if (room.seats.length >= MAX_SEATS) return oops('All 4 seats are full.');
+      addBot(room); broadcast(room);
+    });
+    socket.on('removeSeat', (d = {}) => {
+      if (!room || room.game) return;
+      const i = Number(d.seat);
+      const s = room.seats[i];
+      if (!s) return;
+      if (!(hostOnly() || s.id === pid)) return;
+      if (s.id === room.hostId) return oops('The host can’t leave their own room.');
+      room.seats.splice(i, 1);
+      for (const [sid, p] of room.sockets) if (p === s.id) { const so = io.sockets.sockets.get(sid); if (so) so.emit('kicked'); room.sockets.delete(sid); }
+      broadcast(room);
+    });
+    socket.on('rename', (d = {}) => {
+      if (!room || room.game) return;
+      const s = room.seats[seatOf(room, pid)];
+      const n = cleanName(d.name);
+      if (s && n) { s.name = n; broadcast(room); }
+    });
+    socket.on('start', () => {
+      if (!hostOnly() || room.game) return;
+      if (room.seats.length < MIN_SEATS) return oops('You need 3 or 4 players. Add a bot to fill a seat.');
+      startGame(room); broadcast(room);
+    });
+    socket.on('act', (a) => {
+      if (!room || !room.game) return;
+      const seat = seatOf(room, pid);
+      if (seat < 0) return;
+      try { E.apply(room.game, seat, a); } catch (e) {
+        if (e instanceof E.RuleError) return oops(e.message);
+        console.error('act error', e); return oops('Something went wrong with that move.');
+      }
+      broadcast(room);
+    });
+    // Host can let a bot play a seat whose phone dropped; it hands back the moment they reconnect.
+    socket.on('botCover', (d = {}) => {
+      if (!hostOnly() || !room.game) return;
+      const s = room.seats[Number(d.seat)];
+      if (!s || s.bot || s.connected) return;
+      s.auto = true; s.autoBecause = 'away';
+      broadcast(room);
+    });
+    socket.on('rematch', () => {
+      if (!hostOnly() || !room.game || room.game.phase !== 'over') return;
+      if (room.timer) { clearTimeout(room.timer); room.timer = null; }
+      startGame(room); broadcast(room);
+    });
+    socket.on('leaveRoom', () => {
+      if (!room) return;
+      const r = room;
+      if (!r.game) {
+        const i = seatOf(r, pid);
+        if (i >= 0 && r.seats[i].id !== r.hostId) r.seats.splice(i, 1);
+      }
+      socket.leave(r.code);
+      detach();
+    });
+    socket.on('disconnect', detach);
+  });
+
+  const sweeper = setInterval(() => {
+    const now = Date.now();
+    for (const [code, r] of rooms) if (now - r.touched > ROOM_TTL && !r.sockets.size) { if (r.timer) clearTimeout(r.timer); rooms.delete(code); }
+  }, 60000);
+  sweeper.unref();
+
+  return {
+    app, server, io, rooms,
+    refresh(code) { const r = rooms.get(code); if (r) broadcast(r); }, // test harness hook
+    listen(port, cb) { return server.listen(port, cb); },
+    close() { clearInterval(sweeper); for (const r of rooms.values()) if (r.timer) clearTimeout(r.timer); io.close(); server.close(); },
+  };
+}
+
+module.exports = { createGameServer };
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 3000);
+  createGameServer().listen(port, () => console.log(`Roch Island on http://localhost:${port}`));
+}
