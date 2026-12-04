@@ -22,9 +22,31 @@
   const st = { room: null, game: null, geo: null, mode: null, sel: null, lastLog: -1, boardKey: '', vb: null, fit: null, lastDice: null, sheet: null, draft: null };
   const socket = io({ transports: ['websocket', 'polling'] });
 
+  // ---------- sound ----------
+  const audio = window.RochAudio.create({
+    AudioContext: window.AudioContext || window.webkitAudioContext,
+    fetch: window.fetch ? window.fetch.bind(window) : null,
+    storage: (() => { try { return window.localStorage; } catch { return null; } })() || undefined,
+    files: window.AudioMap.FILES,
+    onChange: () => paintSound(),
+  });
+  window.__audio = audio; // handy for the browser playtest
+  const evCursor = window.AudioMap.makeCursor();
+  function paintSound() {
+    const icon = audio.settings.sfx ? (audio.settings.vol < 0.01 ? '🔈' : '🔊') : '🔇';
+    document.querySelectorAll('.snd-ui').forEach(b => { b.textContent = icon; b.classList.toggle('off', !audio.settings.sfx); });
+    if (st.sheet === 'settings' && !st.noRefresh) { $('sheet')._html = null; refreshSheet(); }
+  }
+  // iOS/Safari only start audio from a real tap, so the first touch unlocks it
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, () => audio.unlock(), { capture: true, passive: true }));
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.disabled && b.id !== 'snd-fab' && !b.classList.contains('snd-ui')) audio.play('tap', 0.8); }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) audio.suspend(); else audio.resume(); });
+  document.querySelectorAll('.snd-ui').forEach(b => { b.onclick = () => openSheet('settings'); });
+
   // ---------- screens ----------
   function show(id) {
     for (const s of ['home', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== id);
+    $('snd-fab').classList.toggle('hidden', id === 'game');
     if (id === 'game') { const h = document.querySelector('.home-toast'); if (h) h.classList.remove('show'); }
   }
   A.logo($('logo-hexes'));
@@ -42,10 +64,12 @@
   };
   $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); });
   function askName() { $('name').focus(); toast('Type your name first.', true); }
-  $('btn-rules').onclick = () => openSheet('rules');
+  $('btn-rules').onclick = () => openHowto();
+  $('btn-rules2').onclick = () => openHowto();
+  $('btn-help').onclick = () => openHowto();
   $('btn-bot').onclick = () => socket.emit('addBot');
   $('btn-start').onclick = () => socket.emit('start');
-  $('btn-leave').onclick = () => { socket.emit('leaveRoom'); store.set('code', null); st.room = null; history.replaceState(null, '', '/'); show('home'); };
+  $('btn-leave').onclick = () => { evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; history.replaceState(null, '', '/'); show('home'); };
   $('btn-share').onclick = async () => {
     const url = `${location.origin}/r/${st.room.code}`;
     try { if (navigator.share) await navigator.share({ title: 'Roch Island', text: `Join my Roch Island game. Code ${st.room.code}`, url }); else { await navigator.clipboard.writeText(url); toast('Invite link copied.'); } } catch { /* cancelled */ }
@@ -70,6 +94,10 @@
   socket.on('disconnect', () => toast('Reconnecting…'));
   socket.on('state', (d) => {
     st.room = d.room; const prev = st.game; st.game = d.game;
+    try {
+      const fresh = evCursor.next(d.game);
+      if (fresh.length) audio.playPlan(window.AudioMap.plan(fresh, d.game && d.game.me ? d.game.me.seat : -1));
+    } catch (e) { /* sound must never break the game */ }
     if (!d.game) { renderLobby(); show('lobby'); return; }
     if (!prev || prev.turnNo !== d.game.turnNo || prev.step !== d.game.step) { st.mode = null; st.sel = null; }
     show('game');
@@ -316,7 +344,7 @@
     if (!st.sel) hideConfirm();
     // flash rolled tiles
     if (g.dice && (!prev || prev.turnNo !== g.turnNo || !prev.dice)) { st.flash = true; setTimeout(() => { st.flash = false; if (G()) renderBoard(); }, 1600); }
-    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice();
+    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice(); renderHint();
     // new log lines -> toast the latest one
     const last = g.log[g.log.length - 1];
     if (last && last.t !== st.lastLog) { if (st.lastLog !== -1) toast(stealText(g) || last.text); st.lastLog = last.t; }
@@ -366,6 +394,76 @@
     el.innerHTML = `<span class="dot" style="background:${g.players[g.current].color}"></span>${t}`;
     el.classList.toggle('mine', !!myTurn());
   }
+  // The "what do I do now?" line for beginners. It reads the server's view only.
+  function hintText() {
+    const g = G(), m = me();
+    if (!g || !m || g.phase === 'over') return null;
+    const who = (seat) => g.players[seat].name;
+    const t = g.trade;
+    if (g.step === 'discard' && g.discardNeed && g.discardNeed[m.seat]) return `Seven! You hold more than 7 cards, so pick ${g.discardNeed[m.seat]} to give back.`;
+    if (t && t.from !== m.seat && g.step === 'main' && t.responses[m.seat] === undefined) return `${who(t.from)} offered you a trade. Accept or decline below.`;
+    if (!myTurn()) {
+      if (g.step === 'discard') return 'Seven! Waiting for players with more than 7 cards to discard.';
+      if (g.phase === 'setup') return `${who(g.current)} is placing a starting settlement and road. Your turn comes soon.`;
+      return `${who(g.current)} is playing. You collect cards when a number touches your buildings. Offered trades show up here.`;
+    }
+    const L = g.legal || {};
+    switch (g.step) {
+      case 'setupSettlement': return 'Place a settlement: tap a glowing corner. Next to a 6 or 8 with 3 different resources is great.';
+      case 'setupRoad': return 'Now place a road touching your new settlement.';
+      case 'roll': return L.playable && L.playable.includes('knight') ? 'Roll the dice (or play your Knight first).' : 'Roll the dice.';
+      case 'robber': return 'Seven! Tap a tile to move the bandit there. It stops making cards and you steal one.';
+      case 'roadBuilding': return `Place ${g.freeRoads} free road${g.freeRoads > 1 ? 's' : ''}.`;
+      case 'main': {
+        if (st.mode) return 'Tap a glowing spot, then confirm.';
+        if ((L.cities || []).length) return 'You can build a city (worth 2 points). Tap Build.';
+        if ((L.settlements || []).length) return 'You can build a settlement. Tap Build.';
+        if (L.canBuyDev) return 'Build, trade, or buy a card. Then End turn.';
+        return 'Build or trade, then End turn.';
+      }
+    }
+    return null;
+  }
+  function renderHint() {
+    const el = $('hint'), txt = store.get('tips') === '0' ? null : hintText();
+    if (!txt) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    if (setHTML(el, `<span>💡 ${esc(txt)}</span><button id="hint-x" aria-label="Hide tips">✕</button>`)) {
+      $('hint-x').onclick = () => { store.set('tips', '0'); renderHint(); toast('Tips hidden. Turn them back on in the sound ⚙ menu.'); };
+    }
+  }
+
+  // ---------- how to play ----------
+  let hwBuilt = false, hwIdx = 0;
+  function hwPaint() {
+    const sc = $('hw-scroll'), w = sc.clientWidth || 1;
+    hwIdx = Math.max(0, Math.min(window.HOWTO.count - 1, Math.round(sc.scrollLeft / w)));
+    $('hw-count').textContent = `${hwIdx + 1} / ${window.HOWTO.count}`;
+    $('hw-name').textContent = window.HOWTO.titles[hwIdx];
+    $('hw-dots').querySelectorAll('i').forEach((d, i) => { d.className = i < hwIdx ? 'done' : i === hwIdx ? 'cur' : ''; });
+    $('hw-back').disabled = hwIdx === 0;
+    $('hw-next').textContent = hwIdx === window.HOWTO.count - 1 ? 'Got it ✓' : 'Next →';
+  }
+  function hwGo(i) { const sc = $('hw-scroll'); sc.scrollTo({ left: i * sc.clientWidth, behavior: 'smooth' }); }
+  function openHowto() {
+    if (!hwBuilt) {
+      hwBuilt = true;
+      $('hw-scroll').innerHTML = window.HOWTO.render();
+      $('hw-dots').innerHTML = Array.from({ length: window.HOWTO.count }, () => '<i></i>').join('');
+      let raf = 0;
+      $('hw-scroll').addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(hwPaint); }, { passive: true });
+      $('hw-back').onclick = () => hwGo(Math.max(0, hwIdx - 1));
+      $('hw-next').onclick = () => { if (hwIdx >= window.HOWTO.count - 1) closeHowto(); else hwGo(hwIdx + 1); };
+      $('hw-close').onclick = closeHowto;
+    }
+    closeSheet();
+    $('howto').classList.remove('hidden');
+    $('hw-scroll').scrollLeft = 0; hwPaint();
+    store.set('seenHowto', '1');
+  }
+  function closeHowto() { $('howto').classList.add('hidden'); }
+  window.__openHowto = openHowto;
+
   function renderDice() {
     const g = G(), d = $('dice');
     if (!g.dice) { d.innerHTML = ''; return; }
@@ -402,7 +500,7 @@
     on('a-cancel', () => { st.mode = null; st.sel = null; hideConfirm(); renderGame(); });
     on('a-endrb', () => act({ type: 'endRoadBuilding' }));
     on('a-log', () => openSheet('log'));
-    on('a-rules', () => openSheet('rules'));
+    on('a-rules', () => openHowto());
     on('a-over', () => openSheet('over'));
   }
   $('btn-log').onclick = () => openSheet('log');
@@ -477,6 +575,19 @@
 <li><b>Bonuses:</b> Longest Road (5+ in a row) and Largest Army (3+ knights) are worth 2 points each.</li></ol>
 <p class="note">Pinch or use + / − to zoom the board. Drag to move it.</p>`;
         break;
+      case 'settings': {
+        const sw = (id, on, label, sub) => `<div class="snd-row"><div>${label}<small>${sub}</small></div><button class="switch${on ? ' on' : ''}" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"></button></div>`;
+        h = `${close}<h3>Sound &amp; help</h3>` +
+          (audio.supported ? '' : '<p class="note">This browser can’t play game sounds. Everything else works.</p>') +
+          sw('sw-sfx', audio.settings.sfx, 'Sound effects', 'Dice, building, trades') +
+          sw('sw-music', audio.settings.music, 'Island waves', 'Soft ocean in the background') +
+          `<div class="snd-row" style="display:block"><div>Volume</div><input type="range" id="vol" min="0" max="100" value="${Math.round(audio.settings.vol * 100)}" aria-label="Volume"></div>` +
+          '<button class="big" id="snd-test">▶ Test the dice</button>' +
+          sw('sw-tips', store.get('tips') !== '0', 'Tips for beginners', 'A hint line that says what to do next') +
+          '<button class="big howto-cta" id="open-howto">📖 How to play</button>' +
+          '<p class="note">On iPhone, sounds follow the ring/silent switch. Turn Silent mode off to hear them.</p>';
+        break;
+      }
       case 'log':
         h = `${close}<h3>Game log</h3><ul class="log">${g.log.slice().reverse().map(l => `<li${l.seat !== null && g.players[l.seat] ? ` style="--pc:${g.players[l.seat].color}"` : ''}>${esc(l.text)}</li>`).join('')}</ul>`;
         break;
@@ -553,6 +664,16 @@
     const on = (id, fn) => { const b = el.querySelector('#' + id); if (b) b.onclick = fn; };
     on('sx', closeSheet);
     wireSteppers(el);
+    on('sw-sfx', () => { audio.setSfx(!audio.settings.sfx); if (audio.settings.sfx) audio.play('tap'); });
+    on('sw-music', () => audio.setMusic(!audio.settings.music));
+    on('sw-tips', () => { store.set('tips', store.get('tips') === '0' ? '1' : '0'); refreshSheet(); if (G()) renderHint(); });
+    on('snd-test', () => { audio.unlock(); audio.play('dice1'); });
+    on('open-howto', () => openHowto());
+    const vol = el.querySelector('#vol');
+    if (vol) {
+      vol.oninput = () => { st.noRefresh = true; audio.setVolume(vol.value / 100); };
+      vol.onchange = () => { st.noRefresh = false; audio.play('dice2'); };
+    }
     on('b-road', () => { closeSheet(); st.mode = 'road'; st.sel = null; renderGame(); });
     on('b-set', () => { closeSheet(); st.mode = 'settlement'; st.sel = null; renderGame(); });
     on('b-city', () => { closeSheet(); st.mode = 'city'; st.sel = null; renderGame(); });
@@ -576,6 +697,6 @@
     el.querySelectorAll('[data-vic]').forEach(b => { b.onclick = () => { act({ type: 'moveRobber', hex: d.hex, victim: Number(b.dataset.vic) }); closeSheet(); }; });
     on('pl-cover', () => { socket.emit('botCover', { seat: d.seat }); closeSheet(); });
     on('ov-again', () => { closeSheet(); st.lastLog = -1; socket.emit('rematch'); });
-    on('ov-home', () => { closeSheet(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; st.game = null; history.replaceState(null, '', '/'); show('home'); });
+    on('ov-home', () => { closeSheet(); evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; st.game = null; history.replaceState(null, '', '/'); show('home'); });
   }
 })();

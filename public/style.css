@@ -134,3 +134,42 @@ input { width: 100%; font: inherit; font-size: 1.2rem; padding: 14px; border-rad
 .picker { background: #fff; border-radius: 14px; padding: 10px; margin-top: 8px; } .picker p { margin: 0 0 8px; font-weight: 700; }
 .final { padding-left: 22px; font-size: 1.15rem; } .final li { border-left: 8px solid var(--pc); padding: 6px 10px; margin: 6px 0; background: #fff; border-radius: 8px; }
 @media (min-height: 760px) { .card { min-height: 72px; } .pchip { min-height: 62px; } }
+
+/* sound button, help, hint */
+.snd-btn { width: 48px; height: 48px; min-height: 48px; padding: 0; font-size: 1.4rem; border-radius: 50%; background: rgba(255,255,255,.95); }
+.snd-btn.fab { position: fixed; right: 10px; top: calc(10px + var(--safe-t)); z-index: 15; }
+.snd-ui.off { background: #ffd8d2; }
+.status-row { flex: none; display: flex; align-items: center; gap: 6px; padding-right: 6px; }
+.status-row .status { flex: 1; padding-right: 0; }
+.icon-btn { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 1.15rem; border-radius: 50%; background: rgba(255,255,255,.95); flex: none; }
+.hint { flex: none; min-height: 54px; box-sizing: border-box; margin: 0 6px 4px; padding: 8px 10px; background: #fff6d8; border-left: 6px solid #f5b83c; border-radius: 12px; font-weight: 700; font-size: .98rem; line-height: 1.3; display: flex; gap: 8px; align-items: center; }
+.hint span { flex: 1; }
+.hint button { min-height: 36px; width: 36px; padding: 0; background: #fff; flex: none; font-size: .9rem; }
+.howto-cta { background: #ffe27a; }
+.snd-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff; border-radius: 14px; padding: 10px 14px; margin: 8px 0; min-height: 56px; font-weight: 700; }
+.snd-row small { display: block; font-weight: 500; opacity: .7; }
+.switch { width: 60px; height: 34px; border-radius: 99px; background: #c9cfd3; position: relative; flex: none; min-height: 34px; padding: 0; box-shadow: none; }
+.switch::after { content: ''; position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.switch.on { background: var(--ok); }
+.switch.on::after { transform: translateX(26px); }
+input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--accent); height: 36px; }
+
+/* how to play */
+.howto { position: fixed; inset: 0; z-index: 40; background: #fbf3dc; display: flex; flex-direction: column; padding-top: var(--safe-t); }
+.hw-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 0; gap: 8px; }
+.hw-title { display: flex; flex-direction: column; font-size: 1.2rem; } .hw-title span { font-size: .95rem; opacity: .7; font-weight: 700; }
+.hw-dots { flex: none; display: flex; gap: 4px; padding: 8px 12px; }
+.hw-dots i { flex: 1; height: 8px; border-radius: 4px; background: #dccfa6; } .hw-dots i.done { background: #f0a43c; } .hw-dots i.cur { background: var(--accent); }
+.hw-scroll { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.hw-scroll::-webkit-scrollbar { display: none; }
+.hw-card { flex: 0 0 100%; scroll-snap-align: start; overflow-y: auto; padding: 4px 16px 16px; background: var(--bg, #fbf3dc); }
+.hw-card h3 { font-size: 1.6rem; margin: 10px 0 8px; }
+.hw-card p { font-size: 1.12rem; line-height: 1.5; margin: 0 0 10px; }
+.hw-art { background: rgba(255,255,255,.65); border-radius: 18px; padding: 8px; }
+.hw-svg { width: 100%; height: auto; display: block; max-height: 42dvh; }
+.hw-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.hw-list li { display: flex; gap: 12px; align-items: center; background: #fff; border-radius: 14px; padding: 8px 10px; margin: 6px 0; }
+.hw-list li div { display: flex; flex-direction: column; font-size: 1.05rem; line-height: 1.3; } .hw-list li span { font-size: .98rem; opacity: .85; }
+.hw-tips { background: #fff; border-left: 6px solid var(--ok); border-radius: 12px; padding: 10px 12px; font-size: 1.08rem; line-height: 1.45; }
+.hw-foot { flex: none; display: flex; gap: 10px; padding: 8px 12px calc(10px + var(--safe-b)); }
+.hw-foot .big { margin: 0; flex: 1; }

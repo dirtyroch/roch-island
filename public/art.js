@@ -88,5 +88,11 @@
     g += `<g transform="translate(0,1) scale(.45)">${settlement(0, 0, '#e2453c')}</g>`;
     target.innerHTML = g;
   }
-  window.ART = { S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
+  // Small square resource badge for diagrams (original drawing, centred on x,y, size px wide).
+  function icon(res, x, y, size) {
+    const k = (size || 40) / 100;
+    const piece = { wood: () => tree(0, -2, 1.9), sheep: () => sheep(0, 0, 2.1), wheat: () => wheat(0, 2, 1.7), brick: () => bricks(0, 0, 1.9), ore: () => mountain(0, 2, 1.7) }[res];
+    return `<g transform="translate(${x},${y}) scale(${k})"><rect x="-50" y="-50" width="100" height="100" rx="24" fill="${COLORS[res]}" stroke="#f3e2b3" stroke-width="6"/>` + (piece ? piece() : '') + '</g>';
+  }
+  window.ART = { icon, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
 })();

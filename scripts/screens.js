@@ -19,6 +19,9 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     const ctx = await browser.createBrowserContext();
     const page = await ctx.newPage();
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    page.audioHits = [];
+    page.on('response', r => { if (r.url().includes('/audio/')) page.audioHits.push({ url: r.url(), status: r.status() }); });
+    page.on('requestfailed', r => { if (r.url().includes('/audio/')) errors.push('audio request failed: ' + r.url()); });
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
     return page;
@@ -37,6 +40,33 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     const host = await mk(); globalThis.__host = host;
     await host.goto(url);
     await shot(host, '01-home');
+    // ---- beginner How to play: step through every card with real taps, check progress + art ----
+    await tp(host, '#btn-rules');
+    await host.waitForSelector('#howto:not(.hidden)');
+    const total = await host.evaluate(() => window.HOWTO.count);
+    if (total < 12) throw new Error('how-to has too few cards: ' + total);
+    for (let i = 0; i < total; i++) {
+      await host.waitForFunction((i) => document.getElementById('hw-count').textContent.startsWith((i + 1) + ' / '), { timeout: 4000 }, i);
+      const info = await host.evaluate((i) => {
+        const card = document.querySelectorAll('.hw-card')[i];
+        const svg = card.querySelector('svg.hw-svg');
+        const r = svg && svg.getBoundingClientRect();
+        return { text: card.innerText.length, svg: !!svg, w: r ? Math.round(r.width) : 0, h: r ? Math.round(r.height) : 0, dots: document.querySelectorAll('#hw-dots i.cur').length, banned: /catan/i.test(card.innerText + card.innerHTML) };
+      }, i);
+      if (info.banned) throw new Error('how-to card mentions a banned name: ' + i);
+      if (info.text < 40 || (i !== 13 && info.svg && (info.w < 200 || info.h < 80))) throw new Error('how-to card ' + i + ' looks empty: ' + JSON.stringify(info));
+      if (i === 0 || i === 6 || i === 8 || i === 11) await shot(host, `20-howto-${String(i + 1).padStart(2, '0')}`);
+      if (i < total - 1) { await tp(host, '#hw-next'); await sleep(450); }
+    }
+    if (!(await host.$eval('#hw-next', e => e.textContent.includes('Got it')))) throw new Error('last card should say Got it');
+    await tp(host, '#hw-back'); await host.waitForFunction((n) => document.getElementById('hw-count').textContent.startsWith((n - 1) + ' / '), { timeout: 4000 }, total);
+    await host.evaluate(() => { const sc = document.getElementById('hw-scroll'); sc.scrollTo({ left: sc.clientWidth * 3, behavior: 'instant' }); });
+    await host.waitForFunction(() => document.getElementById('hw-count').textContent.startsWith('4 / '), { timeout: 4000 }); // swipe/scroll updates progress too
+    await host.evaluate(() => { const sc = document.getElementById('hw-scroll'); sc.scrollTo({ left: sc.clientWidth * 14, behavior: 'instant' }); });
+    await host.waitForFunction(() => document.getElementById('hw-next').textContent.includes('Got it'), { timeout: 4000 });
+    await tp(host, '#hw-next');
+    await host.waitForSelector('#howto', { hidden: true });
+    steps.push(`how to play: ${total} cards stepped through, progress + close OK`);
     await host.type('#name', 'Mike');
     await tp(host, '#btn-create');
     await host.waitForSelector('#lobby:not(.hidden)');
@@ -58,6 +88,16 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     await sleep(200);
     await shot(host, '03-setup-settlement');
     steps.push('lobby + start OK');
+    // ---- audio: assets load (HTTP 200), nothing missing, context unlocked by the taps above ----
+    await host.waitForFunction(() => window.__audio && window.__audio.loaded() >= 25, { timeout: 10000 });
+    const bad = host.audioHits.filter(h => h.status !== 200 && h.status !== 304);
+    const got = new Set(host.audioHits.filter(h => h.status === 200).map(h => h.url.split('/').pop()));
+    if (bad.length || got.size < 25) throw new Error('audio assets: ' + JSON.stringify({ bad, got: got.size }));
+    if ((await host.evaluate(() => window.__audio.missing())).length) throw new Error('audio missing files in browser');
+    steps.push(`audio: ${got.size} mp3 assets loaded with HTTP 200 and decoded`);
+    // ---- hint line ----
+    const hint0 = await host.$eval('#hint', e => e.textContent);
+    if (!/settlement/i.test(hint0)) throw new Error('setup hint missing: ' + hint0);
     const room = srv.rooms.get(code);
     const g = () => room.game;
     // Each phone plays its setup by tapping highlighted spots + confirm.
@@ -138,7 +178,11 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
         if (g().players[0].hand.ore < ore0 + 2) throw new Error('year of plenty via UI failed');
         steps.push('played Year of Plenty via UI');
       }
-      if (s.step === 'roll') { await tp(page, '#a-roll'); }
+      if (s.step === 'roll') {
+        if (page === host && !flags.hRoll) { flags.hRoll = true; await host.waitForSelector('#a-roll', { visible: true }); await host.waitForFunction(() => /Roll the dice/.test(document.getElementById('hint').textContent), { timeout: 4000 }).catch(() => {}); const h = await host.$eval('#hint', e => e.textContent); if (!/Roll the dice/.test(h)) throw new Error('roll hint: ' + h); await shot(host, '21-hint-roll'); steps.push('hint says "' + h.replace('💡 ', '') + '"'); }
+        if (page === sis && !flags.sRoll) { flags.sRoll = true; await sleep(100); }
+        await tp(page, '#a-roll');
+      }
       else if (s.step === 'robber') {
         await page.waitForSelector('.tile.pick');
         await tapIn(page, '.tile.pick', 3, 0.8);
@@ -150,6 +194,10 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
           hostTurns++;
           if (hostTurns === 1) {
             await sleep(300); await shot(host, '05-main-turn');
+            await host.waitForFunction(() => /build|trade/i.test(document.getElementById('hint').textContent), { timeout: 4000 }).catch(() => {});
+            const h = await host.$eval('#hint', e => e.textContent);
+            if (!/build|trade/i.test(h)) throw new Error('main hint: ' + h);
+            steps.push('hint says "' + h.replace('💡 ', '') + '"');
             await tp(host, '#a-build'); await sleep(150); await shot(host, '06-build-sheet'); await tp(host, '#sx');
             await tp(host, '#a-trade'); await sleep(150);
             await tp(host, '#t-ply'); await sleep(100);
@@ -183,14 +231,35 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
             t0 = Date.now(); while (g().players[0].hand.ore === ore0 && Date.now() - t0 < 3000) await sleep(20);
             if (g().players[0].hand.ore !== ore0 + 1) throw new Error('bank trade via UI failed');
             steps.push('bank trade via UI');
+            // sound panel: toggles + volume persist in localStorage, mute button state follows
+            if (await host.$('#sheet:not(.hidden) #sx')) { await tp(host, '#sx'); await sleep(150); }
+            await tp(host, '#btn-snd'); await host.waitForSelector('#sw-sfx'); await sleep(120); await shot(host, '22-sound-panel');
+            await tp(host, '#sw-sfx'); await sleep(120);
+            await tp(host, '#sw-music'); await sleep(120);
+            await host.$eval('#vol', (e) => { e.value = 35; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+            await sleep(120);
+            const ls = await host.evaluate(() => ({ sfx: localStorage.getItem('ri.sfx'), music: localStorage.getItem('ri.music'), vol: localStorage.getItem('ri.vol'), icon: document.getElementById('btn-snd').textContent }));
+            if (ls.sfx !== '0' || ls.music !== '1' || Number(ls.vol) !== 0.35 || ls.icon !== '🔇') throw new Error('sound settings not persisted: ' + JSON.stringify(ls));
+            await tp(host, '#sw-sfx'); await tp(host, '#sw-music');
+            await host.evaluate(() => { document.getElementById('vol').value = 70; document.getElementById('vol').dispatchEvent(new Event('input', { bubbles: true })); });
+            await tp(host, '#sx'); await sleep(100);
+            steps.push('sound panel: sfx/music/volume persisted and restored');
             // player offer: sister answers from her phone (make sure she has a sheep to give)
             if (!g().players[1].hand.sheep) { g().players[1].hand.sheep++; g().bank.sheep--; srv.refresh(code); }
-            await sleep(250); await tp(host, '#t-ply'); await sleep(80);
+            await sleep(250); if (!(await host.$('#t-ply'))) { await tp(host, '#a-trade'); await sleep(150); } await tp(host, '#t-ply'); await sleep(80);
             await tp(host, '[data-s="give"][data-r="ore"][data-d="1"]');
             await tp(host, '[data-s="want"][data-r="sheep"][data-d="1"]');
             await tp(host, '#t-offer');
             await sis.waitForSelector('#tb-yes, #tb-no');
             await sleep(150); await shot(sis, '14-sis-sees-offer');
+            const sh = await sis.$eval('#hint', e => e.textContent);
+            if (!/offered you a trade/.test(sh)) throw new Error('trade hint on other phone: ' + sh);
+            steps.push('other phone hint: "' + sh.replace('💡 ', '') + '"');
+            // server events drove sound on the phone that did not act
+            const heard = await sis.evaluate(() => window.__audio.stats.by);
+            const nonTap = Object.entries(heard).filter(([k]) => k !== 'tap').reduce((a, [, v]) => a + v, 0);
+            if (nonTap < 3 || !(heard.dice1 || heard.dice2 || heard.dice3) || !heard.build_settlement) throw new Error('other phone sounds from server events: ' + JSON.stringify(heard));
+            steps.push(`other phone played ${nonTap} game sounds (dice, builds...) from server events: ${JSON.stringify(heard)}`);
             if (await sis.$('#tb-yes:not([disabled])')) {
               await tp(sis, '#tb-yes');
               await host.waitForSelector('[data-with="1"]');
@@ -255,7 +324,7 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     console.log(steps.join('\n')); console.error(e); console.log(errors.join('\n'));
     try {
       const r = [...srv.rooms.values()][0];
-      console.log('server step', r.game && r.game.step, 'current', r.game && r.game.current, 'trade', JSON.stringify(r.game && r.game.trade));
+      console.log('recent log:', (r.game ? r.game.log.slice(-6).map(l => l.text) : []).join(' || ')); console.log('server step', r.game && r.game.step, 'current', r.game && r.game.current, 'trade', JSON.stringify(r.game && r.game.trade));
       for (const pg of (await browser.browserContexts()).flatMap(() => [])) void pg;
     } catch { /* ignore */ }
     try { console.log('host ui:', await (globalThis.__host).evaluate(() => document.getElementById('status').textContent + ' | ' + document.getElementById('actions').innerText.replace(/\n/g, ' / ') + ' | sheet:' + !document.getElementById('sheet').classList.contains('hidden'))); } catch (x) { console.log('no host ui', x.message); }

@@ -1,0 +1,231 @@
+'use strict';
+// "How to play" for total beginners: step cards with original diagrams drawn as inline SVG.
+(function () {
+  const A = window.ART;
+  const C = { ink: '#2b2118', sand: '#ecd9a3', sea: '#2a7a9c', red: '#e2453c', blue: '#2f6fde', green: '#2f9e55', gold: '#f5b83c', paper: '#fffaf0', warn: '#c62828' };
+  const RES = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
+  const svg = (w, h, inner) => `<svg class="hw-svg" viewBox="0 0 ${w} ${h}" role="img" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+  const tx = (x, y, s, size = 15, weight = 700, fill = C.ink, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${s}</text>`;
+  const at = (x, y, k, inner) => `<g transform="translate(${x},${y}) scale(${k})">${inner}</g>`;
+  const house = (x, y, color = C.red, k = 1.2) => at(x, y, k, A.settlement(0, 0, color));
+  const town = (x, y, color = C.red, k = 1.1) => at(x, y, k, A.city(0, 0, color));
+  const pill = (x, y, w, h, fill, stroke = '#6b4f2a') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>`;
+  const star = (x, y, r, fill = C.gold) => {
+    const pts = [];
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; pts.push((x + rr * Math.cos(a)).toFixed(1) + ',' + (y + rr * Math.sin(a)).toFixed(1)); }
+    return `<polygon points="${pts.join(' ')}" fill="${fill}" stroke="#8a5a12" stroke-width="2.5" stroke-linejoin="round"/>`;
+  };
+  const arrow = (x1, y1, x2, y2, color = C.ink, w = 4) => {
+    const a = Math.atan2(y2 - y1, x2 - x1), h = 9;
+    const p1 = [x2 - h * Math.cos(a - 0.5), y2 - h * Math.sin(a - 0.5)], p2 = [x2 - h * Math.cos(a + 0.5), y2 - h * Math.sin(a + 0.5)];
+    return `<line x1="${x1}" y1="${y1}" x2="${x2 - 4 * Math.cos(a)}" y2="${y2 - 4 * Math.sin(a)}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/><polygon points="${x2},${y2} ${p1[0]},${p1[1]} ${p2[0]},${p2[1]}" fill="${color}"/>`;
+  };
+  const die = (x, y, n, s = 44) => {
+    const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }[n];
+    return `<rect x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}" rx="${s * 0.2}" fill="#fff" stroke="#2b2118" stroke-width="3"/>` + P.map(([dx, dy]) => `<circle cx="${x + dx * s * 0.25}" cy="${y + dy * s * 0.25}" r="${s * 0.075}" fill="${C.ink}"/>`).join('');
+  };
+  const tile = (cx, cy, r, res, num) => `<polygon points="${A.hexPoints(cx, cy, r - 2)}" fill="${A.COLORS[res]}" stroke="#f3e2b3" stroke-width="4"/>` + at(cx, cy, r / 100, A.deco(res, 0, 0)) + (num ? at(cx, cy, r / 100 * 0.85, A.token(0, 0, num)) : '');
+  const road = (x1, y1, x2, y2, color, w = 12) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1b1b1b" stroke-width="${w + 5}" stroke-linecap="round"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
+  const ghost = (x1, y1, x2, y2, color) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="3 12" />`;
+  const mark = (x, y, ok) => `<circle cx="${x}" cy="${y}" r="15" fill="${ok ? C.green : C.warn}" stroke="#fff" stroke-width="3"/>` + (ok ? `<path d="M${x - 7},${y} l5,6 l9,-12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>` : `<path d="M${x - 6},${y - 6} l12,12 M${x + 6},${y - 6} l-12,12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`);
+  const icons = (list, x, y, size, gap) => list.map((r, i) => A.icon(r, x + i * (size + gap) + size / 2, y, size)).join('');
+  const person = (x, y, color) => `<circle cx="${x}" cy="${y - 16}" r="13" fill="${color}" stroke="#1b1b1b" stroke-width="3"/><path d="M${x - 22},${y + 28} Q${x - 22},${y + 2} ${x},${y + 2} Q${x + 22},${y + 2} ${x + 22},${y + 28} Z" fill="${color}" stroke="#1b1b1b" stroke-width="3"/>`;
+  const hat = (x, y, k = 1) => at(x, y, k, `<ellipse cx="0" cy="8" rx="26" ry="6" fill="#6b4524" stroke="#1b1b1b" stroke-width="2.5"/><path d="M-13,8 Q-12,-14 0,-12 Q12,-14 13,8 Z" fill="#8a5a2e" stroke="#1b1b1b" stroke-width="2.5"/><rect x="-13" y="0" width="26" height="5" fill="${C.red}"/>`);
+
+  const CARDS = [
+    {
+      title: 'The goal', color: '#ffe9b8',
+      art: svg(340, 200, `
+        ${star(170, 92, 78)}${tx(170, 112, '10', 54, 900, '#fff')}
+        ${house(48, 132, C.red, 1.5)}${tx(48, 172, '+1', 20, 800)}
+        ${town(292, 132, C.blue, 1.4)}${tx(292, 172, '+2', 20, 800)}
+        ${arrow(80, 118, 108, 108, C.ink, 3)}${arrow(260, 118, 232, 108, C.ink, 3)}`),
+      text: ['Be the first player to reach <b>10 points</b> on your own turn. That’s the whole game.', 'You earn points by building <b>settlements</b> and <b>cities</b> on the island, and by winning a couple of bonuses. You get there by collecting cards, trading, and building smart.'],
+    },
+    {
+      title: 'Your turn in 3 steps', color: '#dff1f7',
+      art: svg(340, 230, `
+        ${[60, 170, 280].map((x, i) => `<circle cx="${x}" cy="82" r="48" fill="#fff" stroke="#2b2118" stroke-width="4"/><circle cx="${x - 36}" cy="44" r="15" fill="${C.red}" stroke="#fff" stroke-width="3"/>${tx(x - 36, 50, i + 1, 17, 900, '#fff')}`).join('')}
+        ${die(48, 80, 4, 34)}${die(76, 92, 3, 34)}
+        ${arrow(146, 74, 194, 74, C.blue, 5)}${arrow(194, 92, 146, 92, C.green, 5)}
+        ${house(280, 90, C.red, 1.7)}
+        ${arrow(112, 82, 120, 82, C.ink, 1)}
+        ${tx(60, 154, 'Roll', 18)}${tx(170, 154, 'Collect', 18)}${tx(170, 174, '&amp; trade', 15, 600)}${tx(280, 154, 'Build', 18)}
+        ${pill(80, 190, 180, 34, C.gold)}${tx(170, 213, 'then tap End turn', 16, 800)}`),
+      text: ['<b>1. Roll</b> the two dice. Whatever number comes up pays out cards to everybody it touches.', '<b>2. Collect and trade.</b> Swap cards with other players or the bank if you need something.', '<b>3. Build</b> a road, settlement, city or card with the cards you have. Then tap <b>End turn</b>.'],
+    },
+    {
+      title: 'Starting out', color: '#e9f6df',
+      art: svg(340, 190, `
+        ${[0, 1, 2, 3].map(i => `${house(48 + i * 82, 62, [C.red, C.blue, '#f08a24', '#8a4fd8'][i], 1.15)}${tx(48 + i * 82, 100, i + 1, 18, 900)}`).join('')}
+        ${[3, 2, 1, 0].map((c, i) => `${house(48 + i * 82, 148, [C.red, C.blue, '#f08a24', '#8a4fd8'][c], 1.0)}${tx(48 + i * 82, 182, c + 1, 16, 900)}`).join('')}
+        ${arrow(300, 62, 322, 62, C.ink, 3)}${arrow(22, 148, 8, 148, C.ink, 3)}`),
+      text: ['Before the first roll, everyone places <b>2 settlements and 2 roads</b> for free. Go around once, then back the other way.', 'Your <b>second</b> settlement gives you starting cards: one for each tile it touches. So pick spots next to lots of different resources.'],
+    },
+    {
+      title: 'The island', color: '#ffe9b8',
+      art: svg(340, 250, `
+        ${[['wood', 'Wood'], ['brick', 'Brick'], ['sheep', 'Sheep'], ['wheat', 'Wheat'], ['ore', 'Ore'], ['desert', 'Desert']].map(([r, n], i) => {
+          const x = 60 + (i % 3) * 110, y = 56 + Math.floor(i / 3) * 112;
+          return tile(x, y, 46, r, null) + tx(x, y + 66, n, 16);
+        }).join('')}`),
+      text: ['The island is made of <b>19 tiles</b>. Five kinds of tile make five kinds of card: wood, brick, sheep, wheat and ore.', 'The <b>desert</b> makes nothing. The bandit starts there.'],
+    },
+    {
+      title: 'Why numbers matter', color: '#fff0c9',
+      art: svg(340, 214, (() => {
+        const pips = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
+        let o = tx(170, 22, 'How often each number rolls', 15, 700);
+        for (let n = 2; n <= 12; n++) {
+          const x = 14 + (n - 2) * 30.5, h = pips[n] * 17, red = n === 6 || n === 8;
+          o += `<rect x="${x}" y="${170 - h}" width="25" height="${h}" rx="5" fill="${n === 7 ? '#9aa1ab' : red ? C.red : '#d9b56a'}" stroke="#6b4f2a" stroke-width="2"/>${tx(x + 12.5, 192, n, 15, 800, red ? C.red : C.ink)}`;
+        }
+        return o + `<path d="M178,38 L150,52 M178,38 L226,52" stroke="${C.red}" stroke-width="3" fill="none" stroke-linecap="round"/>${tx(178, 34, '6 and 8 are the luckiest', 13.5, 800, C.red)}`;
+      })()),
+      text: ['Every tile has a number token. When that number is rolled, the tile pays out. <b>Taller bars come up more often.</b>', 'The red <b>6</b> and <b>8</b> are the best numbers to sit next to. A 2 or a 12 almost never happens. A <b>7</b> pays nothing: it wakes up the bandit.'],
+    },
+    {
+      title: 'Harbors', color: '#dff1f7',
+      art: svg(340, 236, `
+        <rect width="340" height="120" fill="${C.sea}"/><path d="M0,120 L340,120 L340,236 L0,236 Z" fill="${C.sand}"/>
+        ${[[84, 'any', '3:1'], [256, 'sheep', '2:1']].map(([x, t, r]) => `
+          ${road(x - 30, 120, x, 62, '#9a7442', 5)}${road(x + 30, 120, x, 62, '#9a7442', 5)}
+          <circle cx="${x}" cy="56" r="36" fill="#fff8ec" stroke="#6b4f2a" stroke-width="3.5"/>${tx(x, 52, r, 22, 900)}
+          ${t === 'any' ? tx(x, 76, 'any card', 12.5, 700) : A.icon('sheep', x, 71, 26)}
+          ${house(x - 30, 128, C.red, 1)}${house(x + 30, 128, C.red, 1)}`).join('')}
+        ${tx(84, 180, '3 of the same', 15)}${tx(84, 200, 'for any 1 card', 15, 600)}
+        ${tx(256, 180, '2 sheep', 15)}${tx(256, 200, 'for any 1 card', 15, 600)}`),
+      text: ['Normally you can trade <b>4 of the same card for 1</b> card from the bank.', 'Build a settlement on a corner next to a harbor and the deal gets better: <b>3-for-1</b> at a plain harbor, or <b>2-for-1</b> for the one resource shown.'],
+    },
+    {
+      title: 'How you get cards', color: '#e9f6df',
+      art: svg(340, 300, (() => {
+        const R = 62, V = [170, 124];
+        const cs = [[V[0], V[1] + R, 'wheat', 5], [V[0] - R * 0.866, V[1] - R / 2, 'wood', 8], [V[0] + R * 0.866, V[1] - R / 2, 'ore', 10]];
+        let o = cs.map(([x, y, r, n]) => tile(x, y, R, r, n)).join('');
+        o += house(V[0], V[1], C.red, 1.5);
+        const chips = [[8, 'wood', 'wood'], [5, 'wheat', 'wheat'], [10, 'ore', 'ore']];
+        chips.forEach(([n, r], i) => {
+          const x = 14 + i * 108;
+          o += pill(x, 238, 100, 48, '#fff') + tx(x + 26, 268, n, 20, 900, n === 8 ? C.red : C.ink) + tx(x + 47, 268, '→', 18, 800) + A.icon(r, x + 76, 262, 34);
+        });
+        return o + tx(170, 22, 'Your settlement touches 3 tiles', 15) + tx(224, 226, '', 1);
+      })()),
+      text: ['Say your settlement touches three tiles. Roll an <b>8</b> and you get <b>1 wood</b>. Roll a <b>5</b>, get <b>1 wheat</b>. Roll a <b>10</b>, get <b>1 ore</b>.', 'A <b>city</b> in the same spot would pay <b>2</b> cards instead of 1. Your friends collect too when the number touches their buildings.'],
+    },
+    {
+      title: 'What things cost', color: '#fff0c9',
+      art: svg(340, 268, (() => {
+        const rows = [
+          ['Road', 'no points', ['wood', 'brick'], (x, y) => road(x - 18, y + 4, x + 18, y - 4, C.red, 9)],
+          ['Settlement', '1 point', ['wood', 'brick', 'sheep', 'wheat'], (x, y) => house(x, y + 4, C.red, 0.85)],
+          ['City', '2 points', ['wheat', 'wheat', 'ore', 'ore', 'ore'], (x, y) => town(x, y + 4, C.red, 0.75)],
+          ['Card', 'a surprise', ['sheep', 'wheat', 'ore'], (x, y) => `<rect x="${x - 14}" y="${y - 20}" width="28" height="38" rx="5" fill="#ece2fb" stroke="#2b2118" stroke-width="3"/>${tx(x, y + 6, '?', 24, 900)}`],
+        ];
+        return rows.map(([n, sub, cost, ico], i) => {
+          const y = 36 + i * 62;
+          return `<rect x="4" y="${y - 28}" width="332" height="56" rx="14" fill="#fff" stroke="#e2d3a8" stroke-width="2"/>${ico(32, y)}${tx(66, y - 2, n, 15, 800, C.ink, 'start')}${tx(66, y + 16, sub, 12.5, 600, '#6b5a40', 'start')}${icons(cost, 160, y, 29, 3)}`;
+        }).join('');
+      })()),
+      text: ['Spend cards to build. Tap <b>Build</b> in the game and it shows what you can afford.', 'Cities are upgrades: you turn one of your own settlements into a city. <b>Cards</b> are development cards, explained a few pages on.'],
+    },
+    {
+      title: 'Where can I build?', color: '#e9f6df',
+      art: svg(340, 210, (() => {
+        const P = [[30, 118], [80, 90], [130, 118], [180, 90], [230, 118], [280, 90], [320, 112]];
+        let o = '';
+        for (let i = 0; i < P.length - 1; i++) o += `<line x1="${P[i][0]}" y1="${P[i][1]}" x2="${P[i + 1][0]}" y2="${P[i + 1][1]}" stroke="#d6bd7c" stroke-width="12" stroke-linecap="round"/>`;
+        P.forEach(([x, y]) => { o += `<circle cx="${x}" cy="${y}" r="6" fill="#fff" stroke="#6b4f2a" stroke-width="2.5"/>`; });
+        o += house(130, 112, C.red, 1.35) + mark(80, 62, false) + mark(180, 62, false) + mark(30, 150, true) + mark(230, 150, true);
+        o += tx(80, 44, '1 step', 13, 800, C.warn) + tx(180, 44, '1 step', 13, 800, C.warn) + tx(30, 186, '2 steps', 13, 800, C.green) + tx(230, 186, '2 steps', 13, 800, C.green);
+        return o;
+      })()),
+      text: ['A settlement needs a <b>gap of two steps</b> from any other settlement or city, yours or anyone’s. Corners right next to a building are blocked.', 'After the setup, a new settlement also has to <b>touch one of your roads</b>. Glowing dots in the game show every legal spot.'],
+    },
+    {
+      title: 'Roads must connect', color: '#e9f6df',
+      art: svg(340, 210, `
+        ${road(50, 120, 105, 90, C.red)}${road(105, 90, 160, 120, C.red)}
+        ${ghost(160, 120, 215, 90, C.green)}${mark(190, 72, true)}${tx(190, 50, 'touches my road', 13, 800, C.green)}
+        ${ghost(240, 130, 295, 102, C.warn)}${mark(268, 156, false)}${tx(268, 190, 'floating', 13, 800, C.warn)}
+        ${house(50, 116, C.red, 1.3)}`),
+      text: ['Roads grow outward from your settlements and from your other roads. A road has to <b>touch something of yours</b>.', 'Roads open up new places to settle and can earn a bonus for the longest chain.'],
+    },
+    {
+      title: 'Rolling a 7: the bandit', color: '#f0e3f7',
+      art: svg(340, 210, `
+        ${die(48, 62, 3, 40)}${die(98, 62, 4, 40)}${tx(150, 72, '= 7', 26, 900)}
+        ${arrow(190, 66, 214, 66, C.ink, 4)}
+        ${tile(262, 74, 56, 'wheat', 8)}
+        ${at(262, 62, 0.75, A.bandit(0, 0))}
+        ${pill(204, 150, 132, 44, '#fff')}${tx(270, 170, 'no cards from', 13.5, 700)}${tx(270, 186, 'this tile now', 13.5, 700)}
+        ${[0, 1, 2].map(i => `<rect x="${24 + i * 8}" y="${142 + i * -3}" width="34" height="46" rx="5" fill="#fff" stroke="#2b2118" stroke-width="3"/>`).join('')}${tx(112, 176, '8+ → half', 16, 800, C.warn)}`),
+      text: ['When someone rolls a <b>7</b>, nobody collects. Instead:', '<b>1.</b> Anyone with <b>more than 7 cards</b> gives back half.<br><b>2.</b> The roller moves the bandit to any other tile. That tile makes nothing until the bandit leaves.<br><b>3.</b> The roller steals 1 random card from a player next to that tile.'],
+    },
+    {
+      title: 'Development cards', color: '#ece2fb',
+      art: '',
+      body: () => {
+        const rows = [
+          ['Knight', 'Move the bandit and steal a card. 3 played Knights can win Largest Army.', hat(22, 24, 0.8)],
+          ['Road Building', 'Build 2 roads for free.', `${road(6, 34, 22, 14, C.red, 7)}${road(24, 34, 40, 14, C.red, 7)}`],
+          ['Year of Plenty', 'Take any 2 cards from the bank.', `<rect x="6" y="16" width="32" height="24" rx="4" fill="${C.gold}" stroke="#1b1b1b" stroke-width="2.5"/><rect x="19" y="16" width="6" height="24" fill="${C.red}"/><path d="M22,16 q-10,-14 -14,-4 q4,6 14,4 q10,2 14,-4 q-4,-10 -14,4" fill="${C.red}" stroke="#1b1b1b" stroke-width="2"/>`],
+          ['Monopoly', 'Name a card type. Everybody gives you all of theirs.', `<ellipse cx="22" cy="36" rx="16" ry="6" fill="#d8a62b" stroke="#1b1b1b" stroke-width="2.5"/><ellipse cx="22" cy="28" rx="16" ry="6" fill="#f2c14e" stroke="#1b1b1b" stroke-width="2.5"/><ellipse cx="22" cy="20" rx="16" ry="6" fill="#f7d77a" stroke="#1b1b1b" stroke-width="2.5"/>`],
+          ['Victory Point', 'Worth 1 point. Keep it secret. It counts by itself.', star(22, 24, 18)],
+        ];
+        return `<ul class="hw-list">${rows.map(([n, d, ic]) => `<li><svg viewBox="0 0 44 48" width="44" height="48" aria-hidden="true">${ic}</svg><div><b>${n}</b><span>${d}</span></div></li>`).join('')}</ul>`;
+      },
+      text: ['Buy a card with sheep, wheat and ore. You can’t play it the turn you buy it, and you can play <b>one per turn</b>. (You can play a Knight before you roll.)'],
+    },
+    {
+      title: 'Trading', color: '#dff1f7',
+      art: svg(340, 276, `
+        ${tx(10, 18, 'With another player', 14, 800, C.ink, 'start')}
+        ${person(46, 62, C.red)}${person(294, 62, C.blue)}
+        ${A.icon('wood', 124, 46, 34)}${arrow(112, 70, 228, 70, C.ink, 3)}${A.icon('sheep', 216, 46, 34)}${arrow(228, 88, 112, 88, C.ink, 3)}
+        ${tx(10, 126, 'With the bank (4 for 1)', 14, 800, C.ink, 'start')}
+        ${icons(['wood', 'wood', 'wood', 'wood'], 18, 160, 38, 6)}${arrow(204, 160, 246, 160, C.ink, 4)}${A.icon('ore', 276, 160, 44)}
+        ${tx(10, 220, 'With a harbor (3 or 2 for 1)', 14, 800, C.ink, 'start')}
+        ${icons(['sheep', 'sheep'], 18, 250, 38, 6)}${arrow(112, 250, 154, 250, C.ink, 4)}${A.icon('brick', 184, 250, 44)}`),
+      text: ['On your turn, tap <b>Trade</b>. Pick what you give and what you want, and offer it to everyone. Anyone can <b>accept or decline</b>. You choose who to trade with.', 'No takers? Trade with the bank. Only the player whose turn it is can start a trade.'],
+    },
+    {
+      title: 'Bonus points', color: '#fff0c9',
+      art: svg(340, 250, (() => {
+        let o = tx(10, 20, 'Longest Road', 15, 800, C.ink, 'start') + pill(236, 4, 100, 30, C.gold) + tx(286, 25, '+2 points', 15, 900);
+        const pts = [[26, 74], [76, 50], [126, 74], [176, 50], [226, 74], [276, 50]];
+        for (let i = 0; i < 5; i++) o += road(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], C.blue, 11) + tx((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2 + 30, i + 1, 14, 800, '#6b5a40');
+        o += tx(170, 118, '5 or more roads in one chain', 13.5, 600, '#6b5a40');
+        o += tx(10, 158, 'Largest Army', 15, 800, C.ink, 'start') + pill(236, 142, 100, 30, C.gold) + tx(286, 163, '+2 points', 15, 900);
+        o += hat(70, 208, 1.2) + hat(170, 208, 1.2) + hat(270, 208, 1.2) + tx(170, 244, '3 or more Knights played', 13.5, 600, '#6b5a40');
+        return o;
+      })()),
+      text: ['Build the <b>longest unbroken road</b> (at least 5) to take Longest Road. Play the <b>most Knights</b> (at least 3) to take Largest Army.', 'Each bonus is worth <b>2 points</b>, but someone else can steal it by beating you. A rival settlement in the middle of your road can cut it.'],
+    },
+    {
+      title: 'Adding up to 10', color: '#ffe9b8',
+      art: svg(340, 220, `
+        ${tx(170, 22, 'One way to reach 10 points', 15, 800)}
+        ${[0, 1, 2].map(i => town(38 + i * 54, 74, C.red, 1)).join('')}${tx(92, 118, '3 cities = 6', 14, 800)}
+        ${house(214, 70, C.red, 1.2)}${tx(214, 118, '1 settlement = 1', 13, 800)}
+        ${pill(36, 140, 130, 32, C.gold)}${tx(101, 162, 'Longest Road = 2', 14, 900)}
+        ${star(236, 156, 20)}${tx(292, 162, '= 1', 15, 900)}
+        ${tx(170, 205, '6 + 1 + 2 + 1 = 10 points. You win!', 16, 900, C.green)}`),
+      text: ['Points are worth: settlement <b>1</b>, city <b>2</b>, Longest Road <b>2</b>, Largest Army <b>2</b>, secret Victory Point card <b>1</b>.', 'Check the ⭐ on each player’s box at the top of the game. Tap a player to see more. Good luck, and have fun!'],
+    },
+  ];
+
+  const tipsBlock = '<div class="hw-tips"><b>Quick tips:</b> pick starting spots next to 6s and 8s with different resources. Build settlements early, because they pay out every turn. And trade! Friendly trades help everybody.</div>';
+
+  function render() {
+    return CARDS.map((c, i) => `<article class="hw-card" data-i="${i}" style="--bg:${c.color}">
+      ${c.art ? `<div class="hw-art">${c.art}</div>` : ''}
+      <h3>${c.title}</h3>
+      ${c.body ? c.body() : ''}
+      ${c.text.map(t => `<p>${t}</p>`).join('')}
+      ${i === CARDS.length - 1 ? tipsBlock : ''}
+    </article>`).join('');
+  }
+
+  window.HOWTO = { count: CARDS.length, render, titles: CARDS.map(c => c.title) };
+})();

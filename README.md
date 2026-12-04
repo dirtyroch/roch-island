@@ -20,6 +20,18 @@ Phone stuff: portrait layout, big buttons, tap a spot then confirm (so a stray t
 
 No timers, no fake urgency, no purchases.
 
+## Sound
+
+Real CC0 recordings, 25 small mp3s (~280 KB total) in `public/audio/`, credited file by file in [AUDIO-CREDITS.md](AUDIO-CREDITS.md).
+- Sounds come from the server's structured `events` in each state update, so every phone hears the same game: other players' dice, builds, trades, steals, the bandit, your-turn chime, Longest Road / Largest Army, and the victory fanfare. A refresh or reconnect never replays old events.
+- Sound effects are on by default at modest volume; the optional island-waves ambience is off. The 🔊 button (home, lobby, in game) opens volume, effects, waves and beginner-tips switches, saved in localStorage (`ri.sfx`, `ri.music`, `ri.vol`, `ri.tips`).
+- iPhone/Safari: audio is unlocked by the first tap and follows the ring/silent switch. A missing file, a blocked audio context or a decode error only silences that sound; the game never breaks.
+- `python3 tools/build-audio.py <sources-dir>` rebuilds the mp3s from the original files.
+
+## How to play (for beginners)
+
+`public/howto.js` has 15 swipeable cards with original inline-SVG diagrams and worked examples (goal, 3-step turn, board and numbers, harbors, how cards come in, costs, where you can build, the 7 and the bandit, cards, trading, bonus points). Open it from the home screen, the lobby, the ❓ button in the game, or the sound menu. In a game, a hint line under the board says what to do next ("Roll the dice", "Build or trade, then End turn"); dismiss it with ✕ or switch it off in the 🔊 menu.
+
 ## Run it
 
 ```bash

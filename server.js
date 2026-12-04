@@ -26,6 +26,7 @@ function createGameServer(opts = {}) {
   const rooms = new Map();
   const app = express();
   app.disable('x-powered-by');
+  app.use('/audio', express.static(path.join(__dirname, 'public', 'audio'), { maxAge: '7d' }));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
   app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true, rooms: rooms.size }));
   const { GEO } = require('./lib/board');

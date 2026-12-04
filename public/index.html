@@ -11,6 +11,7 @@
 </head>
 <body>
 <div id="app">
+  <button id="snd-fab" class="snd-btn snd-ui fab" aria-label="Sound settings">🔊</button>
   <!-- HOME -->
   <section id="home" class="screen">
     <div class="home-card">
@@ -26,7 +27,7 @@
         <input id="code" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" inputmode="text">
         <button id="btn-join" class="big">Join</button>
       </div>
-      <button id="btn-rules" class="link">How to play</button>
+      <button id="btn-rules" class="big howto-cta">📖 New here? How to play</button>
     </div>
   </section>
 
@@ -44,6 +45,7 @@
         <button id="btn-start" class="big primary">Start game</button>
       </div>
       <p id="lobby-note" class="note"></p>
+      <button id="btn-rules2" class="big howto-cta">📖 How to play (2 min)</button>
       <button id="btn-leave" class="link">Leave room</button>
     </div>
   </section>
@@ -51,7 +53,7 @@
   <!-- GAME -->
   <section id="game" class="screen hidden">
     <header id="players" class="players"></header>
-    <div id="status" class="status"></div>
+    <div class="status-row"><div id="status" class="status"></div><button id="btn-snd" class="icon-btn snd-ui" aria-label="Sound settings">🔊</button><button id="btn-help" class="icon-btn" aria-label="How to play">❓</button></div>
     <div id="board-wrap" class="board-wrap">
       <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
       <div class="zoom">
@@ -69,8 +71,22 @@
       </div>
     </div>
     <div id="trade-banner" class="trade-banner hidden"></div>
+    <div id="hint" class="hint hidden"></div>
     <div id="hand" class="hand"></div>
     <nav id="actions" class="actions"></nav>
+  </section>
+
+  <section id="howto" class="howto hidden" role="dialog" aria-label="How to play">
+    <header class="hw-head">
+      <div class="hw-title"><b id="hw-name">How to play</b><span id="hw-count">1 / 1</span></div>
+      <button id="hw-close" class="icon-btn" aria-label="Close how to play">✕</button>
+    </header>
+    <div id="hw-dots" class="hw-dots"></div>
+    <div id="hw-scroll" class="hw-scroll"></div>
+    <footer class="hw-foot">
+      <button id="hw-back" class="big">← Back</button>
+      <button id="hw-next" class="big primary">Next →</button>
+    </footer>
   </section>
 
   <div id="sheet-bg" class="sheet-bg hidden"></div>
@@ -78,6 +94,9 @@
 </div>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/art.js"></script>
+<script src="/howto.js"></script>
+<script src="/audio-map.js"></script>
+<script src="/audio.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
