@@ -29,6 +29,7 @@
     storage: (() => { try { return window.localStorage; } catch { return null; } })() || undefined,
     files: window.AudioMap.FILES,
     musicFiles: window.AudioMap.MUSIC_FILES,
+    playlists: window.AudioMap.PLAYLISTS,
     onChange: () => paintSound(),
   });
   window.__audio = audio; // handy for the browser playtest
@@ -45,10 +46,19 @@
   document.querySelectorAll('.snd-ui').forEach(b => { b.onclick = () => openSheet('settings'); });
 
   // ---------- screens ----------
+  function syncMusicScene(id) {
+    try {
+      if (id === 'game') {
+        const g = G();
+        audio.setScene(g && g.phase === 'over' ? 'victory' : 'game');
+      } else audio.setScene('lobby');
+    } catch (e) { /* sound must never break the game */ }
+  }
   function show(id) {
     for (const s of ['home', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== id);
     $('snd-fab').classList.toggle('hidden', id === 'game');
     if (id === 'game') { const h = document.querySelector('.home-toast'); if (h) h.classList.remove('show'); }
+    syncMusicScene(id);
   }
   A.logo($('logo-hexes'));
   $('name').value = store.get('name') || '';

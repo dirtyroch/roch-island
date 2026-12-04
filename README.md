@@ -22,11 +22,11 @@ No timers, no fake urgency, no purchases.
 
 ## Sound
 
-Real CC0 recordings and music, 29 small mp3s (~2.7 MB total) in `public/audio/`, credited file by file in [AUDIO-CREDITS.md](AUDIO-CREDITS.md).
-- Sounds come from the server's structured `events` in each state update, so every phone hears the same game: other players' dice, builds, trades, steals, the bandit, your-turn chime, Longest Road / Largest Army, and the victory fanfare. A refresh or reconnect never replays old events.
-- Sound effects are on by default at modest volume. Medieval folk music (lute, pipes, strings) plays in the lobby and during a game after the first tap, on by default at a gentle 32% with its own slider, sitting under the effects. The optional island-waves ambience is still off by default. The 🔊 button (home, lobby, in game) opens effects, volume, music, music volume, waves and beginner-tips switches, saved in localStorage (`ri.sfx`, `ri.vol`, `ri.bgm`, `ri.bgmVol`, `ri.music`, `ri.tips`). Music pauses when the tab is hidden.
+Real CC0 recordings and music, 34 small mp3s (~4.7 MB total) in `public/audio/`, credited file by file in [AUDIO-CREDITS.md](AUDIO-CREDITS.md).
+- Sounds come from the server's structured `events` in each state update, so every phone hears the same game: the opening horn-and-swords call when the game starts, other players' dice, builds, trades, steals, the bandit, your-turn chime, Longest Road / Largest Army, and the victory fanfare. A refresh or reconnect never replays old events (including the start call). A rematch is a new game and is heard from the start.
+- Sound effects are on by default at modest volume. Tavern folk music plays on the home screen and in the lobby; a more serious playlist (same composer, lute/strings/drums) crossfades in when a game starts or you rejoin one, and the victory theme plays on the results screen. Music is on by default at a gentle 32% with its own slider, sitting under the effects, and returns to the tavern playlist when you go back to the lobby. The optional island-waves ambience is still off by default. The 🔊 button (home, lobby, in game) opens effects, volume, music, music volume, waves and beginner-tips switches, saved in localStorage (`ri.sfx`, `ri.vol`, `ri.bgm`, `ri.bgmVol`, `ri.music`, `ri.tips`). Music pauses when the tab is hidden.
 - iPhone/Safari: audio is unlocked by the first tap and follows the ring/silent switch. A missing file, a blocked audio context or a decode error only silences that sound; the game never breaks.
-- `python3 tools/build-audio.py <sources-dir>` rebuilds the effect mp3s. `python3 tools/build-audio.py --music <music-dir>` rebuilds the four music loops.
+- `python3 tools/build-audio.py <sources-dir>` rebuilds the effect mp3s. `python3 tools/build-audio.py --music <music-dir>` rebuilds the music loops; `--game` rebuilds only the in-game themes and the start stinger.
 
 ## How to play (for beginners)
 

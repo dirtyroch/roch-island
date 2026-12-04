@@ -3,8 +3,8 @@
 Every sound in `public/audio/` is made from **real recordings, composed sound effects, or real instrumental music released under CC0 (public domain)**.
 CC0 needs no attribution, but we credit everyone anyway. Nothing is synthesized: `tools/build-audio.py` only trims, fades,
 levels, layers, applies a simple tape-style pitch shift on a few bell/impact sounds, builds one seamless wave loop, and
-loudness-matches the music loops. The 25 effect/ambience files are about 273 KB (mono mp3, 40-64 kbps). The 4 music
-loops are about 2.4 MB together (stereo mp3, 80 kbps).
+loudness-matches the music loops. The 26 effect/ambience files are about 300 KB (mono mp3, 40-64 kbps). The 8 music
+tracks are about 4.7 MB together (stereo mp3, 80 kbps). All audio stays under 5 MB.
 
 ## Sources (all CC0 1.0)
 
@@ -18,7 +18,9 @@ loops are about 2.4 MB together (stereo mp3, 80 kbps).
 | **Fupi**: "Win Jingle" | https://opengameart.org/content/win-jingle | CC0 |
 | **jasinski** (field recording "alkaibeach", packaged by qubodup): "Beach Ocean Waves" | https://opengameart.org/content/beach-ocean-waves | CC0 |
 | **Vehicle**: "Fantasy Accessory SFX Library" (real coins, keys, wooden bowls, grain) | https://opengameart.org/content/fantasy-accessory-sfx-library | CC0 |
-| **RandomMind**: medieval folk / tavern loops (lute, pipes, strings, hand drum) | OpenGameArt pages listed under Music below | CC0 1.0 |
+| **RandomMind**: medieval folk, tavern, battle, exploration, harvest, and victory themes | OpenGameArt pages listed under Music below | CC0 1.0 |
+| **StarNinjas**: recorded sword attacks/clashes (two knives) and a mixed crowd/army shout | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes , https://opengameart.org/content/crowd-shoutingspeaking-ambience | CC0 1.0 |
+| **Eldritch Grim**: "War Horns" (suspenseful horn call) | https://opengameart.org/content/war-horns | CC0 1.0 |
 
 ## Per file
 
@@ -47,12 +49,15 @@ loops are about 2.4 MB together (stereo mp3, 80 kbps).
 | `victory.mp3` | Someone wins the game | cynicmusic Victory Fanfare Short |
 | `tap.mp3` | Button tap tick (very quiet) | Kenney UI click2 |
 | `waves.mp3` | Optional island waves ambience (off by default) | jasinski beach waves, four recordings crossfaded into a seamless loop |
+| `game_start.mp3` | The game has just begun (every phone, once) | Eldritch Grim war horn (19.6–24s) + StarNinjas army/crowd shout (8.6–12.4s) + StarNinjas sword clashes 1/6/7/9 and attacks 2/9/10, layered into a 3.5s stinger |
 
 ## Music
 
-Four official loop versions from **RandomMind**, all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-Credits are appreciated but not required. Each file was loudness-matched (about −18 dB RMS) and encoded as a stereo
-80 kbps mp3; loop points were left intact so the player can crossfade from one track to the next.
+All themes are by **RandomMind** and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Credits are appreciated
+but not required. Each file was loudness-matched (about −18 dB RMS) and encoded as a stereo 80 kbps mp3. Lobby tracks
+use the official loop versions; in-game tracks are even-energy excerpts that crossfade from one to the next.
+
+### Lobby (home screen and waiting room)
 
 | File | Title | Artist | License | Source |
 |---|---|---|---|---|
@@ -61,9 +66,26 @@ Credits are appreciated but not required. Each file was loudness-matched (about 
 | `music_market.mp3` | Medieval: Market Day (loop) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-market-day |
 | `music_feast.mp3` | Medieval: King's Feast (loop) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-kings-feast |
 
-Music plays in the lobby and during a game after the first tap, at a gentle default volume (32%) with its own on/off
-toggle and slider (`ri.bgm`, `ri.bgmVol`). Tracks shuffle without repeating the same one twice in a row, and pause
-when the tab is hidden. The island-waves ambience is unchanged (optional, off by default).
+### In game (more serious, same style)
+
+| File | Title | Artist | License | Source |
+|---|---|---|---|---|
+| `music_battle.mp3` | Medieval: Battle (0–70s) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-battle |
+| `music_explore.mp3` | Medieval: Exploration (16–72s excerpt) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-exploration |
+| `music_harvest.mp3` | Medieval: Harvest Season (28–84s excerpt) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-harvest-season |
+
+### End screen
+
+| File | Title | Artist | License | Source |
+|---|---|---|---|---|
+| `music_victory.mp3` | Medieval: Victory Theme (full, ~31s) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-victory-theme |
+
+Music starts after the first tap, at a gentle default volume (32%) with its own on/off toggle and slider (`ri.bgm`, `ri.bgmVol`).
+Lobby and in-game playlists shuffle without repeating the same track twice in a row. Starting a game (or rejoining one)
+crossfades to the in-game playlist; the results screen plays the victory theme once (on top of the existing short
+`victory.mp3` fanfare); going home or back to a lobby returns to the tavern playlist. Music pauses when the tab is hidden.
+The island-waves ambience is unchanged (optional, off by default). The game-start stinger briefly ducks the music and
+follows the sound-effects toggle and volume.
 
 ## Verification
 
@@ -72,7 +94,8 @@ broadband noise bursts for impacts and dice, harmonic lines for the sheep and fa
 wash for the waves. No synthesized tones are used.
 Rebuild effects: `python3 tools/build-audio.py <sources-dir>` (needs ffmpeg, numpy, scipy). `<sources-dir>` holds the original files
 from the sources above in `k/`, `oga/`, and `acc/sfx/`.
-Rebuild music: `python3 tools/build-audio.py --music <music-dir>` where `<music-dir>` holds the official loop WAVs
-(`Loop_The_Old_Tower_Inn.wav`, `Loop_The_Bards_Tale.wav`, `Loop_Market_Day.wav`, `Loop_Kings_Feast.wav`).
+Rebuild all music: `python3 tools/build-audio.py --music <music-dir>`. Rebuild only in-game themes and the start stinger:
+`python3 tools/build-audio.py --game <music-dir>`. `<music-dir>` holds the official lobby loop WAVs, `game/` (Battle,
+Exploration, Harvest Season, Victory Theme), and `sfx/` (war_horns.mp3, crowd_shouting.ogg, sword_clash.*.ogg, sword.*.ogg).
 
 No seagull recording with a clear CC0 license was found, so none is included.

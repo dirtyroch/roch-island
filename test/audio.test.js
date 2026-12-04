@@ -11,11 +11,15 @@ const { E, mainGame, give } = require('./helpers');
 
 const AUDIO_DIR = path.join(__dirname, '..', 'public', 'audio');
 
-test('every sound in the map ships as a small valid mp3 (total under 3 MB), and each has a credit', () => {
+test('every sound in the map ships as a small valid mp3 (total under 5 MB), and each has a credit', () => {
   let total = 0;
   const credits = fs.readFileSync(path.join(__dirname, '..', 'AUDIO-CREDITS.md'), 'utf8');
   const all = AM.FILES.concat(AM.MUSIC_FILES);
-  assert.ok(AM.MUSIC_FILES.length >= 2 && AM.MUSIC_FILES.length <= 4);
+  assert.equal(AM.LOBBY_MUSIC.length, 4);
+  assert.ok(AM.GAME_MUSIC.length >= 2 && AM.GAME_MUSIC.length <= 4);
+  assert.ok(AM.VICTORY_MUSIC.length >= 1);
+  assert.deepEqual(AM.MUSIC_FILES, AM.LOBBY_MUSIC.concat(AM.GAME_MUSIC, AM.VICTORY_MUSIC));
+  assert.ok(AM.FILES.includes('game_start'));
   for (const name of all) {
     const buf = fs.readFileSync(path.join(AUDIO_DIR, name + '.mp3'));
     total += buf.length;
@@ -26,8 +30,8 @@ test('every sound in the map ships as a small valid mp3 (total under 3 MB), and 
     assert.ok(credits.includes(name + '.mp3'), name + ' has no entry in AUDIO-CREDITS.md');
   }
   const musicBytes = AM.MUSIC_FILES.reduce((n, name) => n + fs.statSync(path.join(AUDIO_DIR, name + '.mp3')).size, 0);
-  assert.ok(musicBytes < 2.5 * 1024 * 1024, 'music total ' + musicBytes);
-  assert.ok(total < 3 * 1024 * 1024, 'audio total ' + total);
+  assert.ok(musicBytes < 5 * 1024 * 1024, 'music total ' + musicBytes);
+  assert.ok(total < 5 * 1024 * 1024, 'audio total ' + total);
   const extra = fs.readdirSync(AUDIO_DIR).filter(f => !all.includes(f.replace(/\.mp3$/, '')));
   assert.deepEqual(extra, [], 'files not in the map');
 });
@@ -35,6 +39,7 @@ test('every sound in the map ships as a small valid mp3 (total under 3 MB), and 
 test('event mapping: every required game moment has a sound', () => {
   const rnd = () => 0;
   const first = (ev, me = 0) => AM.mapEvent(ev, me, rnd).map(x => x.sound);
+  assert.deepEqual(first({ k: 'start' }), ['game_start']);
   assert.deepEqual(first({ k: 'roll', seat: 1 }), ['dice1']);
   assert.match(AM.mapEvent({ k: 'roll' }, 0, () => 0.99)[0].sound, /^dice[123]$/);
   assert.deepEqual(first({ k: 'gain', seat: 0, res: ['ore', 'wood', 'wheat'] }), ['get_wood', 'get_wheat', 'get_ore']);
@@ -61,9 +66,9 @@ test('event mapping: every required game moment has a sound', () => {
   assert.deepEqual(first({ k: 'turn', seat: 1 }, 0), [], 'the chime is only for your own turn');
   assert.deepEqual(first({ k: 'nonsense' }), []);
   assert.deepEqual(first(null), []);
-  for (const f of ['dice1', 'dice2', 'dice3', 'tap', 'waves']) assert.ok(AM.FILES.includes(f));
+  for (const f of ['dice1', 'dice2', 'dice3', 'tap', 'waves', 'game_start']) assert.ok(AM.FILES.includes(f));
   // all mapped sounds exist in FILES
-  const kinds = ['roll', 'seven', 'gain', 'build', 'devBuy', 'devPlay', 'knight', 'bandit', 'steal', 'discard', 'tradeOffer', 'tradeDecline', 'tradeDone', 'bankTrade', 'achieve', 'win', 'turn'];
+  const kinds = ['start', 'roll', 'seven', 'gain', 'build', 'devBuy', 'devPlay', 'knight', 'bandit', 'steal', 'discard', 'tradeOffer', 'tradeDecline', 'tradeDone', 'bankTrade', 'achieve', 'win', 'turn'];
   for (const k of kinds) for (const me of [0, 1, 2]) for (const piece of ['road', 'settlement', 'city']) {
     for (const it of AM.mapEvent({ k, seat: 0, to: 0, from: 1, with: 0, piece, res: ['wood', 'brick', 'sheep', 'wheat', 'ore'] }, me, rnd)) assert.ok(AM.FILES.includes(it.sound), k + ' -> ' + it.sound);
   }
@@ -94,9 +99,16 @@ test('cursor: a refresh or reconnect never replays old events; later events play
   assert.deepEqual(c.next(g(2, [1, 2])).map(e => e.n), [1, 2], 'a game started from the lobby is heard from its first event');
   c.reset();
   assert.deepEqual(c.next(g(9, [8, 9])), []);
+  // a rematch (evN drops because a new game replaced the old one) is heard from its first event
+  const d = AM.makeCursor();
+  d.next(g(40, [38, 39, 40]));
+  assert.deepEqual(d.next(g(1, [1])).map(e => e.n), [1]);
 });
 
 test('engine emits structured, secret-free events and the view carries them for every seat', () => {
+  const fresh = E.newGame([{ id: 'a', name: 'A', color: 0 }, { id: 'b', name: 'B', color: 1 }, { id: 'c', name: 'C', color: 2 }], 1);
+  assert.equal(fresh.events[0].k, 'start');
+  assert.deepEqual(Object.keys(fresh.events[0]).sort(), ['k', 'n']);
   const s = mainGame(3, 7);
   s.step = 'roll';
   E.apply(s, 0, { type: 'roll' });
@@ -221,22 +233,32 @@ test('player: background music starts after unlock, rotates tracks, and stops cl
     AudioContext: Ctx,
     fetch: okFetch,
     storage: mem(),
-    files: ['tap'],
-    musicFiles: ['music_inn', 'music_bard', 'music_market'],
+    files: ['tap', 'game_start'],
+    musicFiles: ['music_inn', 'music_bard', 'music_market', 'music_battle', 'music_victory'],
+    playlists: { lobby: ['music_inn', 'music_bard', 'music_market'], game: ['music_battle'], victory: ['music_victory'] },
     random: () => 0, // always pick the first available (then skip the one just played)
   });
   assert.equal(a.nowPlaying(), null);
+  assert.equal(a.scene, 'lobby');
   a.unlock();
   await a.preload();
   // default bgm is on, so preload starts a current track plus one upcoming
-  assert.ok(a.nowPlaying(), 'music should start after preload when bgm is on');
+  assert.equal(a.nowPlaying(), 'music_inn');
   assert.ok(log.started >= 2, 'current + upcoming tracks are scheduled');
+  a.setScene('game');
+  assert.equal(a.scene, 'game');
+  assert.equal(a.nowPlaying(), 'music_battle');
+  a.setScene('victory');
+  assert.equal(a.nowPlaying(), 'music_victory');
+  a.setScene('lobby');
+  assert.equal(a.nowPlaying(), 'music_inn');
   a.setBgm(false);
   assert.equal(a.nowPlaying(), null);
   a.setBgm(true);
   assert.ok(a.nowPlaying());
   a.setBgmVol(0.2);
   assert.equal(a.settings.bgmVol, 0.2);
+  assert.doesNotThrow(() => a.play('game_start'));
 });
 
 test('how to play: 15 original cards, no mention of any other game name', () => {

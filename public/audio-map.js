@@ -9,13 +9,18 @@
     'dice1', 'dice2', 'dice3', 'get_wood', 'get_sheep', 'get_wheat', 'get_brick', 'get_ore',
     'build_road', 'build_settlement', 'build_city', 'dev_buy', 'discard', 'bandit', 'knight', 'steal',
     'trade_offer', 'trade_accept', 'trade_decline', 'bank_trade', 'your_turn', 'achievement', 'victory', 'tap', 'waves',
+    'game_start',
   ];
-  const MUSIC_FILES = ['music_inn', 'music_bard', 'music_market', 'music_feast'];
+  const LOBBY_MUSIC = ['music_inn', 'music_bard', 'music_market', 'music_feast'];
+  const GAME_MUSIC = ['music_battle', 'music_explore', 'music_harvest'];
+  const VICTORY_MUSIC = ['music_victory'];
+  const MUSIC_FILES = LOBBY_MUSIC.concat(GAME_MUSIC, VICTORY_MUSIC);
+  const PLAYLISTS = { lobby: LOBBY_MUSIC, game: GAME_MUSIC, victory: VICTORY_MUSIC };
   const RES_SOUND = { wood: 'get_wood', brick: 'get_brick', sheep: 'get_sheep', wheat: 'get_wheat', ore: 'get_ore' };
   const RES_ORDER = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
   const BUILD_SOUND = { road: 'build_road', settlement: 'build_settlement', city: 'build_city' };
   // How long each kind of event "takes" before the next one may start in the same batch (seconds).
-  const SPAN = { roll: 1.15, gain: 0.95, build: 0.7, victory: 0.5, win: 0.5, achieve: 0.6, seven: 1.0, turn: 0.4 };
+  const SPAN = { start: 3.4, roll: 1.15, gain: 0.95, build: 0.7, victory: 0.5, win: 0.5, achieve: 0.6, seven: 1.0, turn: 0.4 };
   const MAX_BATCH = 8;
 
   // One event -> list of { sound, at (seconds after the event starts), vol (0..1) }
@@ -23,6 +28,7 @@
     rnd = rnd || Math.random;
     const mine = (s) => s !== null && s !== undefined && s === me;
     switch (ev && ev.k) {
+      case 'start': return [{ sound: 'game_start', at: 0, vol: 1 }];
       case 'roll': return [{ sound: 'dice' + (1 + Math.floor(rnd() * 3)), at: 0, vol: 1 }];
       case 'seven': return [{ sound: 'bandit', at: 0.1, vol: 0.9 }];
       case 'gain': {
@@ -74,6 +80,7 @@
       next(game, opts) {
         if (!game) { last = 0; return []; } // in the lobby: a game that starts from here is heard from its first event
         const evN = game.evN || 0;
+        if (last !== null && evN < last) last = 0; // rematch / a new game replaced the old one
         if (last === null) { last = evN; return []; } // first state after load/refresh: stay quiet about the past
         const fresh = (game.events || []).filter(e => e.n > last);
         last = Math.max(last, evN);
@@ -83,5 +90,5 @@
     };
   }
 
-  return { FILES, MUSIC_FILES, RES_SOUND, BUILD_SOUND, mapEvent, plan, makeCursor };
+  return { FILES, MUSIC_FILES, LOBBY_MUSIC, GAME_MUSIC, VICTORY_MUSIC, PLAYLISTS, RES_SOUND, BUILD_SOUND, mapEvent, plan, makeCursor };
 });

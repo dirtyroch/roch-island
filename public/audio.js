@@ -13,6 +13,7 @@
     const base = env.base || '/audio/';
     const files = env.files || [];
     const musicFiles = env.musicFiles || [];
+    const playlists = env.playlists || {};
     const onChange = env.onChange || function () {};
     const rnd = env.random || Math.random;
     const BGM_FADE = 2;
@@ -31,7 +32,7 @@
     let ctx = null, master = null, musicGain = null, musicSrc = null, bgmGain = null;
     const buffers = new Map();
     const failed = new Set();
-    let loading = null, unlocked = false, bgmGen = 0, bgmCurrent = null, bgmUpcoming = null;
+    let loading = null, unlocked = false, bgmGen = 0, bgmCurrent = null, bgmUpcoming = null, scene = 'lobby';
     const stats = { played: 0, skipped: 0, failed: 0, by: {}, bgmStarted: 0 };
 
     function ensureCtx() {
@@ -97,6 +98,7 @@
         src.connect(g); g.connect(master);
         src.start(ctx.currentTime + (delay || 0));
         stats.played++; stats.by[name] = (stats.by[name] || 0) + 1;
+        if (name === 'game_start') duck(3.4, 0.2);
         return true;
       } catch (e) { stats.skipped++; return false; }
     }
@@ -114,14 +116,49 @@
     }
     function stopMusic() { try { if (musicSrc) { musicSrc.stop(); musicSrc.disconnect(); } } catch (e) { /* ignore */ } musicSrc = null; }
 
-    function readyMusic() { return musicFiles.filter((n) => buffers.has(n)); }
+    function listFor(sc) {
+      const named = playlists[sc];
+      const names = (named && named.length) ? named : musicFiles;
+      return names.filter((n) => buffers.has(n));
+    }
 
     function pickNext(prev) {
-      const names = readyMusic();
+      const names = listFor(scene);
       if (!names.length) return null;
       if (names.length === 1) return names[0];
       const pool = prev ? names.filter((n) => n !== prev) : names;
       return pool[Math.floor(rnd() * pool.length)];
+    }
+
+    function duck(seconds, depth) {
+      if (!bgmGain || !ctx) return;
+      const p = bgmGain.gain;
+      const now = ctx.currentTime || 0;
+      const cur = settings.bgmVol;
+      const low = cur * (depth === undefined ? 0.2 : depth);
+      if (typeof p.cancelScheduledValues === 'function' && typeof p.linearRampToValueAtTime === 'function') {
+        p.cancelScheduledValues(now);
+        p.setValueAtTime(typeof p.value === 'number' ? p.value : cur, now);
+        p.linearRampToValueAtTime(low, now + 0.12);
+        p.setValueAtTime(low, now + Math.max(0.6, (seconds || 3) - 0.7));
+        p.linearRampToValueAtTime(cur, now + (seconds || 3));
+      }
+    }
+
+    function fadeStop(n, sec) {
+      if (!n) return;
+      try {
+        const now = ctx ? ctx.currentTime : 0;
+        const p = n.g && n.g.gain;
+        if (p && typeof p.cancelScheduledValues === 'function') {
+          p.cancelScheduledValues(now);
+          p.setValueAtTime(typeof p.value === 'number' ? p.value : 1, now);
+          p.linearRampToValueAtTime(0, now + sec);
+          n.src.stop(now + sec + 0.02);
+        } else {
+          n.src.stop();
+        }
+      } catch (e) { /* already stopped */ }
     }
 
     function shapeGain(g, start, fade, dur) {
@@ -175,7 +212,7 @@
         if (gen !== bgmGen || !settings.bgm) return;
         if (bgmCurrent === node) bgmCurrent = bgmUpcoming;
         bgmUpcoming = null;
-        if (bgmCurrent) scheduleUpcoming(bgmCurrent, gen);
+        if (bgmCurrent && scene !== 'victory') scheduleUpcoming(bgmCurrent, gen);
       };
     }
 
@@ -197,7 +234,7 @@
         const now = ctx.currentTime || 0;
         bgmCurrent = makeBgmNode(first, now);
         armEnded(bgmCurrent, gen);
-        scheduleUpcoming(bgmCurrent, gen);
+        if (scene !== 'victory') scheduleUpcoming(bgmCurrent, gen);
       } catch (e) { bgmCurrent = null; bgmUpcoming = null; }
     }
 
@@ -209,19 +246,43 @@
       bgmUpcoming = null;
     }
 
+    function setScene(sc) {
+      if (sc !== 'lobby' && sc !== 'game' && sc !== 'victory') return;
+      if (sc === scene) return;
+      scene = sc;
+      if (!settings.bgm || !ctx) return;
+      if (bgmCurrent || bgmUpcoming) {
+        bgmGen++;
+        fadeStop(bgmCurrent, 1.2);
+        fadeStop(bgmUpcoming, 0.4);
+        bgmCurrent = null;
+        bgmUpcoming = null;
+        startBgm();
+      }
+    }
     function setSfx(on) { settings.sfx = !!on; save('sfx', on ? 1 : 0); onChange(); }
     function setMusic(on) { settings.music = !!on; save('music', on ? 1 : 0); if (on) { unlock(); startMusic(); } else stopMusic(); onChange(); }
     function setBgm(on) { settings.bgm = !!on; save('bgm', on ? 1 : 0); if (on) { unlock(); startBgm(); } else stopBgm(); onChange(); }
     function setVolume(v) { settings.vol = clamp01(v); save('vol', settings.vol); if (master) master.gain.value = settings.vol; onChange(); }
-    function setBgmVol(v) { settings.bgmVol = clamp01(v); save('bgmVol', settings.bgmVol); if (bgmGain) bgmGain.gain.value = settings.bgmVol; onChange(); }
+    function setBgmVol(v) {
+      settings.bgmVol = clamp01(v);
+      save('bgmVol', settings.bgmVol);
+      if (bgmGain) {
+        const p = bgmGain.gain, now = ctx ? ctx.currentTime : 0;
+        if (p && typeof p.cancelScheduledValues === 'function') { p.cancelScheduledValues(now); p.setValueAtTime(settings.bgmVol, now); }
+        else p.value = settings.bgmVol;
+      }
+      onChange();
+    }
     function suspend() { try { if (ctx && ctx.state === 'running' && ctx.suspend) ctx.suspend(); } catch (e) { /* ignore */ } }
     function resume() { try { if (ctx && unlocked && ctx.state === 'suspended' && ctx.resume) { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) { /* ignore */ } }
 
     return {
       settings, stats, unlock, preload, play, playPlan,
-      setSfx, setMusic, setBgm, setVolume, setBgmVol, suspend, resume,
+      setSfx, setMusic, setBgm, setVolume, setBgmVol, setScene, suspend, resume,
       has: (n) => buffers.has(n), missing: () => [...failed], loaded: () => buffers.size,
       nowPlaying: () => (bgmCurrent && bgmCurrent.name) || null,
+      get scene() { return scene; },
       get supported() { return !!AC; },
       get muted() { return !settings.sfx && !settings.music && !settings.bgm; },
     };
