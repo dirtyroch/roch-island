@@ -10,6 +10,7 @@
     'build_road', 'build_settlement', 'build_city', 'dev_buy', 'discard', 'bandit', 'knight', 'steal',
     'trade_offer', 'trade_accept', 'trade_decline', 'bank_trade', 'your_turn', 'achievement', 'victory', 'tap', 'waves',
   ];
+  const MUSIC_FILES = ['music_inn', 'music_bard', 'music_market', 'music_feast'];
   const RES_SOUND = { wood: 'get_wood', brick: 'get_brick', sheep: 'get_sheep', wheat: 'get_wheat', ore: 'get_ore' };
   const RES_ORDER = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
   const BUILD_SOUND = { road: 'build_road', settlement: 'build_settlement', city: 'build_city' };
@@ -82,5 +83,5 @@
     };
   }
 
-  return { FILES, RES_SOUND, BUILD_SOUND, mapEvent, plan, makeCursor };
+  return { FILES, MUSIC_FILES, RES_SOUND, BUILD_SOUND, mapEvent, plan, makeCursor };
 });

@@ -89,10 +89,11 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
     await shot(host, '03-setup-settlement');
     steps.push('lobby + start OK');
     // ---- audio: assets load (HTTP 200), nothing missing, context unlocked by the taps above ----
-    await host.waitForFunction(() => window.__audio && window.__audio.loaded() >= 25, { timeout: 10000 });
+    const nAudio = await host.evaluate(() => window.AudioMap.FILES.length + (window.AudioMap.MUSIC_FILES || []).length);
+    await host.waitForFunction((n) => window.__audio && window.__audio.loaded() >= n, { timeout: 10000 }, nAudio);
     const bad = host.audioHits.filter(h => h.status !== 200 && h.status !== 304);
     const got = new Set(host.audioHits.filter(h => h.status === 200).map(h => h.url.split('/').pop()));
-    if (bad.length || got.size < 25) throw new Error('audio assets: ' + JSON.stringify({ bad, got: got.size }));
+    if (bad.length || got.size < nAudio) throw new Error('audio assets: ' + JSON.stringify({ bad, got: got.size, expected: nAudio }));
     if ((await host.evaluate(() => window.__audio.missing())).length) throw new Error('audio missing files in browser');
     steps.push(`audio: ${got.size} mp3 assets loaded with HTTP 200 and decoded`);
     // ---- hint line ----
@@ -236,14 +237,16 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
             await tp(host, '#btn-snd'); await host.waitForSelector('#sw-sfx'); await sleep(120); await shot(host, '22-sound-panel');
             await tp(host, '#sw-sfx'); await sleep(120);
             await tp(host, '#sw-music'); await sleep(120);
+            await tp(host, '#sw-bgm'); await sleep(120);
             await host.$eval('#vol', (e) => { e.value = 35; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+            await host.$eval('#bgm-vol', (e) => { e.value = 40; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
             await sleep(120);
-            const ls = await host.evaluate(() => ({ sfx: localStorage.getItem('ri.sfx'), music: localStorage.getItem('ri.music'), vol: localStorage.getItem('ri.vol'), icon: document.getElementById('btn-snd').textContent }));
-            if (ls.sfx !== '0' || ls.music !== '1' || Number(ls.vol) !== 0.35 || ls.icon !== '🔇') throw new Error('sound settings not persisted: ' + JSON.stringify(ls));
-            await tp(host, '#sw-sfx'); await tp(host, '#sw-music');
+            const ls = await host.evaluate(() => ({ sfx: localStorage.getItem('ri.sfx'), music: localStorage.getItem('ri.music'), vol: localStorage.getItem('ri.vol'), bgm: localStorage.getItem('ri.bgm'), bgmVol: localStorage.getItem('ri.bgmVol'), icon: document.getElementById('btn-snd').textContent }));
+            if (ls.sfx !== '0' || ls.music !== '1' || Number(ls.vol) !== 0.35 || ls.bgm !== '0' || Number(ls.bgmVol) !== 0.4 || ls.icon !== '🔇') throw new Error('sound settings not persisted: ' + JSON.stringify(ls));
+            await tp(host, '#sw-sfx'); await tp(host, '#sw-music'); await tp(host, '#sw-bgm');
             await host.evaluate(() => { document.getElementById('vol').value = 70; document.getElementById('vol').dispatchEvent(new Event('input', { bubbles: true })); });
             await tp(host, '#sx'); await sleep(100);
-            steps.push('sound panel: sfx/music/volume persisted and restored');
+            steps.push('sound panel: sfx/music/waves/volume persisted and restored');
             // player offer: sister answers from her phone (make sure she has a sheep to give)
             if (!g().players[1].hand.sheep) { g().players[1].hand.sheep++; g().bank.sheep--; srv.refresh(code); }
             await sleep(250); if (!(await host.$('#t-ply'))) { await tp(host, '#a-trade'); await sleep(150); } await tp(host, '#t-ply'); await sleep(80);

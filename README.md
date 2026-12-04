@@ -22,11 +22,11 @@ No timers, no fake urgency, no purchases.
 
 ## Sound
 
-Real CC0 recordings, 25 small mp3s (~280 KB total) in `public/audio/`, credited file by file in [AUDIO-CREDITS.md](AUDIO-CREDITS.md).
+Real CC0 recordings and music, 29 small mp3s (~2.7 MB total) in `public/audio/`, credited file by file in [AUDIO-CREDITS.md](AUDIO-CREDITS.md).
 - Sounds come from the server's structured `events` in each state update, so every phone hears the same game: other players' dice, builds, trades, steals, the bandit, your-turn chime, Longest Road / Largest Army, and the victory fanfare. A refresh or reconnect never replays old events.
-- Sound effects are on by default at modest volume; the optional island-waves ambience is off. The 🔊 button (home, lobby, in game) opens volume, effects, waves and beginner-tips switches, saved in localStorage (`ri.sfx`, `ri.music`, `ri.vol`, `ri.tips`).
+- Sound effects are on by default at modest volume. Medieval folk music (lute, pipes, strings) plays in the lobby and during a game after the first tap, on by default at a gentle 32% with its own slider, sitting under the effects. The optional island-waves ambience is still off by default. The 🔊 button (home, lobby, in game) opens effects, volume, music, music volume, waves and beginner-tips switches, saved in localStorage (`ri.sfx`, `ri.vol`, `ri.bgm`, `ri.bgmVol`, `ri.music`, `ri.tips`). Music pauses when the tab is hidden.
 - iPhone/Safari: audio is unlocked by the first tap and follows the ring/silent switch. A missing file, a blocked audio context or a decode error only silences that sound; the game never breaks.
-- `python3 tools/build-audio.py <sources-dir>` rebuilds the mp3s from the original files.
+- `python3 tools/build-audio.py <sources-dir>` rebuilds the effect mp3s. `python3 tools/build-audio.py --music <music-dir>` rebuilds the four music loops.
 
 ## How to play (for beginners)
 

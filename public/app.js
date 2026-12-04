@@ -28,6 +28,7 @@
     fetch: window.fetch ? window.fetch.bind(window) : null,
     storage: (() => { try { return window.localStorage; } catch { return null; } })() || undefined,
     files: window.AudioMap.FILES,
+    musicFiles: window.AudioMap.MUSIC_FILES,
     onChange: () => paintSound(),
   });
   window.__audio = audio; // handy for the browser playtest
@@ -580,8 +581,10 @@
         h = `${close}<h3>Sound &amp; help</h3>` +
           (audio.supported ? '' : '<p class="note">This browser can’t play game sounds. Everything else works.</p>') +
           sw('sw-sfx', audio.settings.sfx, 'Sound effects', 'Dice, building, trades') +
-          sw('sw-music', audio.settings.music, 'Island waves', 'Soft ocean in the background') +
           `<div class="snd-row" style="display:block"><div>Volume</div><input type="range" id="vol" min="0" max="100" value="${Math.round(audio.settings.vol * 100)}" aria-label="Volume"></div>` +
+          sw('sw-bgm', audio.settings.bgm, 'Music', 'Medieval folk in the background') +
+          `<div class="snd-row" style="display:block"><div>Music volume</div><input type="range" id="bgm-vol" min="0" max="100" value="${Math.round(audio.settings.bgmVol * 100)}" aria-label="Music volume"></div>` +
+          sw('sw-music', audio.settings.music, 'Island waves', 'Soft ocean in the background') +
           '<button class="big" id="snd-test">▶ Test the dice</button>' +
           sw('sw-tips', store.get('tips') !== '0', 'Tips for beginners', 'A hint line that says what to do next') +
           '<button class="big howto-cta" id="open-howto">📖 How to play</button>' +
@@ -665,6 +668,7 @@
     on('sx', closeSheet);
     wireSteppers(el);
     on('sw-sfx', () => { audio.setSfx(!audio.settings.sfx); if (audio.settings.sfx) audio.play('tap'); });
+    on('sw-bgm', () => audio.setBgm(!audio.settings.bgm));
     on('sw-music', () => audio.setMusic(!audio.settings.music));
     on('sw-tips', () => { store.set('tips', store.get('tips') === '0' ? '1' : '0'); refreshSheet(); if (G()) renderHint(); });
     on('snd-test', () => { audio.unlock(); audio.play('dice1'); });
@@ -673,6 +677,11 @@
     if (vol) {
       vol.oninput = () => { st.noRefresh = true; audio.setVolume(vol.value / 100); };
       vol.onchange = () => { st.noRefresh = false; audio.play('dice2'); };
+    }
+    const bgmVol = el.querySelector('#bgm-vol');
+    if (bgmVol) {
+      bgmVol.oninput = () => { st.noRefresh = true; audio.setBgmVol(bgmVol.value / 100); };
+      bgmVol.onchange = () => { st.noRefresh = false; };
     }
     on('b-road', () => { closeSheet(); st.mode = 'road'; st.sel = null; renderGame(); });
     on('b-set', () => { closeSheet(); st.mode = 'settlement'; st.sel = null; renderGame(); });

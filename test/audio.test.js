@@ -14,7 +14,9 @@ const AUDIO_DIR = path.join(__dirname, '..', 'public', 'audio');
 test('every sound in the map ships as a small valid mp3 (total under 3 MB), and each has a credit', () => {
   let total = 0;
   const credits = fs.readFileSync(path.join(__dirname, '..', 'AUDIO-CREDITS.md'), 'utf8');
-  for (const name of AM.FILES) {
+  const all = AM.FILES.concat(AM.MUSIC_FILES);
+  assert.ok(AM.MUSIC_FILES.length >= 2 && AM.MUSIC_FILES.length <= 4);
+  for (const name of all) {
     const buf = fs.readFileSync(path.join(AUDIO_DIR, name + '.mp3'));
     total += buf.length;
     const id3 = buf.slice(0, 3).toString() === 'ID3';
@@ -23,8 +25,10 @@ test('every sound in the map ships as a small valid mp3 (total under 3 MB), and 
     assert.ok(buf.length > 500, name + ' is suspiciously small');
     assert.ok(credits.includes(name + '.mp3'), name + ' has no entry in AUDIO-CREDITS.md');
   }
+  const musicBytes = AM.MUSIC_FILES.reduce((n, name) => n + fs.statSync(path.join(AUDIO_DIR, name + '.mp3')).size, 0);
+  assert.ok(musicBytes < 2.5 * 1024 * 1024, 'music total ' + musicBytes);
   assert.ok(total < 3 * 1024 * 1024, 'audio total ' + total);
-  const extra = fs.readdirSync(AUDIO_DIR).filter(f => !AM.FILES.includes(f.replace(/\.mp3$/, '')));
+  const extra = fs.readdirSync(AUDIO_DIR).filter(f => !all.includes(f.replace(/\.mp3$/, '')));
   assert.deepEqual(extra, [], 'files not in the map');
 });
 
@@ -147,7 +151,7 @@ test('player: preloads, plays after unlock, honors mute', async () => {
   assert.equal(log.resumed, 1);
   assert.equal(a.loaded(), 2);
   assert.equal(a.play('dice1', 0.5), true);
-  a.setSfx(false);
+  a.setSfx(false); a.setBgm(false);
   assert.equal(a.play('dice1'), false);
   assert.equal(a.muted, true);
   a.setSfx(true);
@@ -169,7 +173,7 @@ test('player: missing files, failed fetches, bad decodes and blocked audio never
     const { Ctx } = fakeCtx(c.ctxOpts);
     const a = RochAudio.create({ AudioContext: c.noCtx ? undefined : Ctx, fetch: c.fetch, storage: mem(), files: ['dice1', 'tap', 'waves'] });
     a.unlock(); await a.preload();
-    assert.doesNotThrow(() => { a.play('dice1'); a.playPlan([{ sound: 'tap', at: 0, vol: 1 }]); a.setMusic(true); a.setMusic(false); a.setVolume(0.2); a.suspend(); a.resume(); });
+    assert.doesNotThrow(() => { a.play('dice1'); a.playPlan([{ sound: 'tap', at: 0, vol: 1 }]); a.setMusic(true); a.setMusic(false); a.setBgm(true); a.setBgm(false); a.setVolume(0.2); a.setBgmVol(0.4); a.suspend(); a.resume(); });
     assert.equal(a.play('dice1'), false);
     if (c.fetch && !c.noCtx && !(c.ctxOpts && c.ctxOpts.throwCtor)) assert.deepEqual(a.missing().sort(), ['dice1', 'tap', 'waves']);
   }
@@ -178,16 +182,19 @@ test('player: missing files, failed fetches, bad decodes and blocked audio never
   assert.doesNotThrow(() => { const a = RochAudio.create({ AudioContext: fakeCtx().Ctx, fetch: okFetch, storage: { getItem: () => null, setItem: bad.setItem }, files: [] }); a.setSfx(false); a.setVolume(1); });
 });
 
-test('player: settings default to sfx on, music off, modest volume, and persist', () => {
+test('player: settings default to sfx on, waves off, music on at a gentle volume, and persist', () => {
   const st = mem();
   const a = RochAudio.create({ AudioContext: fakeCtx().Ctx, fetch: okFetch, storage: st, files: [] });
-  assert.deepEqual({ ...a.settings }, { sfx: true, music: false, vol: 0.7 });
-  a.setSfx(false); a.setMusic(true); a.setVolume(0.35);
+  assert.deepEqual({ ...a.settings }, { sfx: true, music: false, vol: 0.7, bgm: true, bgmVol: 0.32 });
+  a.setSfx(false); a.setMusic(true); a.setVolume(0.35); a.setBgm(false); a.setBgmVol(0.4);
   assert.equal(st.m.get('ri.sfx'), '0'); assert.equal(st.m.get('ri.music'), '1'); assert.equal(st.m.get('ri.vol'), '0.35');
+  assert.equal(st.m.get('ri.bgm'), '0'); assert.equal(st.m.get('ri.bgmVol'), '0.4');
   const b = RochAudio.create({ AudioContext: fakeCtx().Ctx, fetch: okFetch, storage: st, files: [] });
-  assert.deepEqual({ ...b.settings }, { sfx: false, music: true, vol: 0.35 });
+  assert.deepEqual({ ...b.settings }, { sfx: false, music: true, vol: 0.35, bgm: false, bgmVol: 0.4 });
   b.setVolume(9); assert.equal(b.settings.vol, 1);
   b.setVolume(-3); assert.equal(b.settings.vol, 0);
+  b.setBgmVol(9); assert.equal(b.settings.bgmVol, 1);
+  b.setBgmVol(-3); assert.equal(b.settings.bgmVol, 0);
 });
 
 test('server serves every audio file with HTTP 200, and a missing one is a plain 404 (game still loads)', async () => {
@@ -196,7 +203,7 @@ test('server serves every audio file with HTTP 200, and a missing one is a plain
   const port = srv.server.address().port;
   const get = (p) => new Promise((resolve, reject) => http.get({ port, path: p }, (res) => { res.resume(); res.on('end', () => resolve(res)); }).on('error', reject));
   try {
-    for (const f of AM.FILES) {
+    for (const f of AM.FILES.concat(AM.MUSIC_FILES)) {
       const res = await get(`/audio/${f}.mp3`);
       assert.equal(res.statusCode, 200, f);
       assert.match(res.headers['content-type'], /audio|mpeg/);
@@ -205,6 +212,31 @@ test('server serves every audio file with HTTP 200, and a missing one is a plain
     assert.equal((await get('/')).statusCode, 200);
     for (const f of ['audio.js', 'audio-map.js', 'howto.js']) assert.equal((await get('/' + f)).statusCode, 200, f);
   } finally { srv.close(); }
+});
+
+
+test('player: background music starts after unlock, rotates tracks, and stops cleanly', async () => {
+  const { Ctx, log } = fakeCtx();
+  const a = RochAudio.create({
+    AudioContext: Ctx,
+    fetch: okFetch,
+    storage: mem(),
+    files: ['tap'],
+    musicFiles: ['music_inn', 'music_bard', 'music_market'],
+    random: () => 0, // always pick the first available (then skip the one just played)
+  });
+  assert.equal(a.nowPlaying(), null);
+  a.unlock();
+  await a.preload();
+  // default bgm is on, so preload starts a current track plus one upcoming
+  assert.ok(a.nowPlaying(), 'music should start after preload when bgm is on');
+  assert.ok(log.started >= 2, 'current + upcoming tracks are scheduled');
+  a.setBgm(false);
+  assert.equal(a.nowPlaying(), null);
+  a.setBgm(true);
+  assert.ok(a.nowPlaying());
+  a.setBgmVol(0.2);
+  assert.equal(a.settings.bgmVol, 0.2);
 });
 
 test('how to play: 15 original cards, no mention of any other game name', () => {

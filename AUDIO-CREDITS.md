@@ -1,9 +1,10 @@
 # Audio credits
 
-Every sound in `public/audio/` is made from **real recordings or composed sound effects released under CC0 (public domain)**.
+Every sound in `public/audio/` is made from **real recordings, composed sound effects, or real instrumental music released under CC0 (public domain)**.
 CC0 needs no attribution, but we credit everyone anyway. Nothing is synthesized: `tools/build-audio.py` only trims, fades,
-levels, layers, applies a simple tape-style pitch shift on a few bell/impact sounds, and builds one seamless wave loop.
-All 25 files together are about 273 KB (mono mp3, 40-64 kbps).
+levels, layers, applies a simple tape-style pitch shift on a few bell/impact sounds, builds one seamless wave loop, and
+loudness-matches the music loops. The 25 effect/ambience files are about 273 KB (mono mp3, 40-64 kbps). The 4 music
+loops are about 2.4 MB together (stereo mp3, 80 kbps).
 
 ## Sources (all CC0 1.0)
 
@@ -17,6 +18,7 @@ All 25 files together are about 273 KB (mono mp3, 40-64 kbps).
 | **Fupi**: "Win Jingle" | https://opengameart.org/content/win-jingle | CC0 |
 | **jasinski** (field recording "alkaibeach", packaged by qubodup): "Beach Ocean Waves" | https://opengameart.org/content/beach-ocean-waves | CC0 |
 | **Vehicle**: "Fantasy Accessory SFX Library" (real coins, keys, wooden bowls, grain) | https://opengameart.org/content/fantasy-accessory-sfx-library | CC0 |
+| **RandomMind**: medieval folk / tavern loops (lute, pipes, strings, hand drum) | OpenGameArt pages listed under Music below | CC0 1.0 |
 
 ## Per file
 
@@ -46,12 +48,31 @@ All 25 files together are about 273 KB (mono mp3, 40-64 kbps).
 | `tap.mp3` | Button tap tick (very quiet) | Kenney UI click2 |
 | `waves.mp3` | Optional island waves ambience (off by default) | jasinski beach waves, four recordings crossfaded into a seamless loop |
 
+## Music
+
+Four official loop versions from **RandomMind**, all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Credits are appreciated but not required. Each file was loudness-matched (about −18 dB RMS) and encoded as a stereo
+80 kbps mp3; loop points were left intact so the player can crossfade from one track to the next.
+
+| File | Title | Artist | License | Source |
+|---|---|---|---|---|
+| `music_inn.mp3` | Medieval: The Old Tower Inn (loop) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-the-old-tower-inn |
+| `music_bard.mp3` | Medieval: The Bard's Tale (loop) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-the-bards-tale |
+| `music_market.mp3` | Medieval: Market Day (loop) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-market-day |
+| `music_feast.mp3` | Medieval: King's Feast (loop) | RandomMind | CC0 1.0 | https://opengameart.org/content/medieval-kings-feast |
+
+Music plays in the lobby and during a game after the first tap, at a gentle default volume (32%) with its own on/off
+toggle and slider (`ri.bgm`, `ri.bgmVol`). Tracks shuffle without repeating the same one twice in a row, and pause
+when the tab is hidden. The island-waves ambience is unchanged (optional, off by default).
+
 ## Verification
 
 Each file was checked by RMS level (active parts sit at about -21 dB so nothing jumps out) and by spectrogram:
 broadband noise bursts for impacts and dice, harmonic lines for the sheep and fanfares, and a continuous low-mid
 wash for the waves. No synthesized tones are used.
-Rebuild: `python3 tools/build-audio.py <sources-dir>` (needs ffmpeg, numpy, scipy). `<sources-dir>` holds the original files
+Rebuild effects: `python3 tools/build-audio.py <sources-dir>` (needs ffmpeg, numpy, scipy). `<sources-dir>` holds the original files
 from the sources above in `k/`, `oga/`, and `acc/sfx/`.
+Rebuild music: `python3 tools/build-audio.py --music <music-dir>` where `<music-dir>` holds the official loop WAVs
+(`Loop_The_Old_Tower_Inn.wav`, `Loop_The_Bards_Tale.wav`, `Loop_Market_Day.wav`, `Loop_Kings_Feast.wav`).
 
 No seagull recording with a clear CC0 license was found, so none is included.

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Rebuilds public/audio/*.mp3 from the original CC0 recordings listed in AUDIO-CREDITS.md.
-Usage: python3 tools/build-audio.py <sources-dir> [out-dir]
+Usage:
+  python3 tools/build-audio.py <sources-dir> [out-dir]
+  python3 tools/build-audio.py --music <music-dir> [out-dir]
 <sources-dir> holds: k/ (Kenney ogg files), oga/ (OpenGameArt files), acc/sfx/ (Vehicle's accessory pack wavs).
-Only trims, fades, gain, layering, a simple pitch shift and a seamless loop are applied. No synthesis.
+<music-dir> holds the official CC0 loop WAVs listed in AUDIO-CREDITS.md.
+Only trims, fades, gain, layering, a simple pitch shift, a seamless wave loop, and
+loudness-matched music encodes are applied. No synthesis.
 Needs ffmpeg, numpy, scipy."""
 import subprocess, sys, os, json
 import numpy as np
@@ -12,6 +16,42 @@ SR = 44100
 src = sys.argv[1]
 out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', 'public', 'audio')
 os.makedirs(out, exist_ok=True)
+
+MUSIC_TRACKS = [
+    # official loop WAVs from RandomMind (CC0) on OpenGameArt
+    ('music_inn', 'Loop_The_Old_Tower_Inn.wav'),
+    ('music_bard', 'Loop_The_Bards_Tale.wav'),
+    ('music_market', 'Loop_Market_Day.wav'),
+    ('music_feast', 'Loop_Kings_Feast.wav'),
+]
+
+def load_st(rel):
+    p = os.path.join(src, rel)
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-ac', '2', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.float32).copy().reshape(-1, 2)
+
+def save_music(name, x, peak=-1.5, kbps=80, rms=-18.0):
+    """Stereo encode for background music. Level to a common RMS so tracks sit evenly under the effects."""
+    flat = np.abs(x).max(axis=1)
+    act = flat > 0.02 * (np.max(flat) + 1e-9)
+    cur = np.sqrt(np.mean(x[act] ** 2)) + 1e-9
+    x = x * (db(rms) / cur)
+    peakv = db(peak)
+    if np.max(np.abs(x)) > peakv:
+        x = np.tanh(x / peakv) * peakv
+    wav = os.path.join('/tmp', name + '.tmp.wav')
+    wavfile.write(wav, SR, (np.clip(x, -1, 1) * 32767).astype(np.int16))
+    dest = os.path.join(out, name + '.mp3')
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', wav, '-ac', '2', '-codec:a', 'libmp3lame', '-b:a', f'{kbps}k', dest], check=True)
+    os.remove(wav)
+    return os.path.getsize(dest)
+
+def encode_music():
+    sizes = {}
+    for name, rel in MUSIC_TRACKS:
+        sizes[name] = save_music(name, load_st(rel))
+    print(json.dumps({'music': sizes, 'total': sum(sizes.values())}, indent=2))
+
 
 def load(rel):
     p = os.path.join(src, rel)
@@ -33,6 +73,17 @@ def pitch(x, ratio):  # resample (speed + pitch change), the way a tape would
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
 
 def db(g): return 10 ** (g / 20)
+
+# Music-only rebuild: does not need the sound-effect source packs.
+if len(sys.argv) > 1 and sys.argv[1] == '--music':
+    if len(sys.argv) < 3:
+        sys.exit('usage: python3 tools/build-audio.py --music <music-dir> [out-dir]')
+    src = sys.argv[2]
+    out = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(__file__), '..', 'public', 'audio')
+    os.makedirs(out, exist_ok=True)
+    encode_music()
+    sys.exit(0)
+
 
 def mix(*layers):
     """layers: (samples, start_seconds, gain_db)"""
