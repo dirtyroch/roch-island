@@ -20,6 +20,20 @@ Phone stuff: portrait layout, big buttons, tap a spot then confirm (so a stray t
 
 No timers, no fake urgency, no purchases.
 
+## On a computer
+
+On screens at least 900 px wide (and landscape tablets) the game becomes three columns around a centered board that always fits the window height with no scrolling: players and scores plus the activity log on the left; the board in the middle; your hand, Build / Trade / Cards / End turn buttons, build costs and the hint on the right. Everything has a sensible maximum width, so nothing stretches on 1080p, 1440p or ultrawide monitors. Home, lobby, How to Play, settings and every pop-up (trade, discard, robber, cards, results) are centered cards. Phones keep the original portrait layout, pixel for pixel.
+- Mouse: hover and pointer cursors on buttons, scroll wheel zooms the board, drag pans it, ⤢ resets.
+- Keyboard (only when no pop-up is open): Enter or Space rolls the dice, or ends your turn when nothing else is pending; Esc closes a pop-up or cancels building; ← → flip the How to Play cards.
+
+## Following the bots
+
+Bots no longer rush. The server waits between bot actions based on what just happened: about 1.3-1.9 s for a plain step or build, about 2.8 s after a dice roll, and 2.2-2.8 s after big moves (bandit, steals, trades, development cards). The host picks Slow / Normal / Fast in the 🔊 menu (saved as `ri.speed`, default Normal).
+- A banner says what happened in plain words, the same for everyone ("Bot Red built a road", "Bot Blue moved the bandit and stole from you"), with "You" for the viewer.
+- The dice show big, tiles that produced glow, each player's chip shows `+1 wood` style gains, your own hand cards show `+n`, and a ring pulses on the exact road, settlement, city or tile in the player's color.
+- Activity log: "What just happened" panel on desktop, 📜 Log button on phones. Newest entry on top, tinted by player color.
+- Pacing is decided on the server from the same structured events as the sounds, so every phone sees the same game at the same pace. `BOT_DELAY` (ms) forces a fixed delay for tests and sims.
+
 ## Sound
 
 Real CC0 recordings and music, 34 small mp3s (~4.7 MB total) in `public/audio/`, credited file by file in [AUDIO-CREDITS.md](AUDIO-CREDITS.md).
@@ -41,7 +55,7 @@ npm start            # http://localhost:3000
 
 Open it on two phones on the same Wi-Fi with `http://<your-computer-ip>:3000`, or one phone plus bots.
 
-`BOT_DELAY` (ms, default 900) sets how fast bots move. `PORT` sets the port.
+`BOT_DELAY` (ms) forces a fixed bot delay (tests and sims use 1-40); leave it unset for the paced default above. `PORT` sets the port.
 
 ## Tests
 
@@ -50,6 +64,7 @@ npm test             # rules engine + socket server tests (node --test)
 npm run sim          # 1000 bot-only games straight through the rules engine
 npm run playtest     # full games over real sockets with a mid-game phone refresh
 npm run screens      # drives the UI in a phone-sized headless Chrome, saves screenshots to screens/
+npm run shots -- out/ 1366x768 1920x1080   # screenshots of home, lobby, game, pop-ups at any sizes (default: 7 desktop/tablet/phone sizes)
 ```
 
 `npm run screens` needs Chrome (`CHROME=/path/to/chrome`, default `/usr/bin/google-chrome`).
@@ -60,6 +75,7 @@ npm run screens      # drives the UI in a phone-sized headless Chrome, saves scr
 | --- | --- |
 | `lib/board.js` | Board geometry: 19 hexes, 54 corners, 72 edges, coast order for harbors |
 | `lib/engine.js` | Rules engine. `newGame`, `apply(state, seat, action)`, `viewFor(state, seat)` (hides other hands) |
+| `lib/pace.js` | How long bots wait between actions (by event size and room speed) |
 | `lib/bot.js` | Simple bot players. They only ever send the same actions a phone does |
 | `server.js` | Express + Socket.IO rooms, room codes, reconnect, bot turns |
 | `public/` | The phone client (plain HTML/CSS/JS, SVG board art) |

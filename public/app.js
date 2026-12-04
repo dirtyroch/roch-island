@@ -45,6 +45,27 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) audio.suspend(); else audio.resume(); });
   document.querySelectorAll('.snd-ui').forEach(b => { b.onclick = () => openSheet('settings'); });
 
+  // ---------- keyboard (desktop): Esc closes, Space/Enter rolls or ends your turn, arrows flip How to play ----------
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const howtoOpen = !$('howto').classList.contains('hidden');
+    if (e.key === 'Escape') {
+      if (howtoOpen) closeHowto(); else if (st.sheet && st.sheet !== 'discard') closeSheet(); else if (!$('confirm').classList.contains('hidden')) $('confirm-no').click();
+      return;
+    }
+    if (howtoOpen) {
+      if (e.key === 'ArrowRight') { e.preventDefault(); hwGo(Math.min(window.HOWTO.count - 1, hwIdx + 1)); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); hwGo(Math.max(0, hwIdx - 1)); }
+      return;
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && tag !== 'BUTTON' && !e.repeat && !st.sheet && G() && !$('game').classList.contains('hidden')) {
+      const b = $('a-roll') || (!st.mode ? $('a-end') : null);
+      if (b && !b.disabled) { e.preventDefault(); b.click(); }
+    }
+  });
+
   // ---------- screens ----------
   function syncMusicScene(id) {
     try {
@@ -104,11 +125,23 @@
   socket.on('oops', (d) => toast(d.msg, true));
   socket.on('disconnect', () => toast('Reconnecting…'));
   socket.on('state', (d) => {
+    const prevSpeed = st.room && st.room.speed;
     st.room = d.room; const prev = st.game; st.game = d.game;
+    st.announced = false;
     try {
       const fresh = evCursor.next(d.game);
-      if (fresh.length) audio.playPlan(window.AudioMap.plan(fresh, d.game && d.game.me ? d.game.me.seat : -1));
-    } catch (e) { /* sound must never break the game */ }
+      if (fresh.length) {
+        audio.playPlan(window.AudioMap.plan(fresh, d.game && d.game.me ? d.game.me.seat : -1));
+        if (d.game) st.announced = announce(fresh, d.game);
+      }
+    } catch (e) { /* sound and move banners must never break the game */ }
+    // the host's saved bot speed applies to a room once, when we first see it
+    if (d.room && st.speedRoom !== d.room.code) {
+      st.speedRoom = d.room.code;
+      const sv = store.get('speed');
+      if (sv && d.room.hostId === pid && ['slow', 'normal', 'fast'].includes(sv) && sv !== d.room.speed) socket.emit('speed', { speed: sv });
+    }
+    if (st.sheet === 'settings' && d.room && prevSpeed !== d.room.speed) { $('sheet')._html = null; refreshSheet(); }
     if (!d.game) { renderLobby(); show('lobby'); return; }
     if (!prev || prev.turnNo !== d.game.turnNo || prev.step !== d.game.step) { st.mode = null; st.sel = null; }
     show('game');
@@ -117,6 +150,161 @@
   setInterval(() => { if (st.room) fetch('/healthz').catch(() => {}); }, 4 * 60 * 1000); // keep the free server awake mid-game
 
   async function ensureGeo() { if (!st.geo) st.geo = await (await fetch('/geo.json')).json(); }
+
+  // ---------- what just happened: banner, big dice, pings, gains, activity log ----------
+  const FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  const PIECE_ICON = { road: '🛤️', settlement: '🏠', city: '🏙️' };
+  const PIECE_NAME = { road: 'road', settlement: 'settlement', city: 'city' };
+  const PRIORITY = ['win', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devBuy', 'tradeDone', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
+  const gainsOf = (e) => Object.entries(e.got || {}).map(([r, n]) => `+${n}${A.RES_EMOJI[r]}`).join(' ');
+  const bundleEmoji = (b) => RES.filter(r => b && b[r]).map(r => `${b[r]}${A.RES_EMOJI[r]}`).join(' ');
+  let bannerTimer = null, diceTimer = null, pingTimer = null, gainTimer = null;
+
+  function describe(fresh, g) {
+    const mine = g.me ? g.me.seat : -1;
+    const nm = (s) => (s === mine ? 'You' : (g.players[s] ? g.players[s].name : 'Someone'));
+    const has2 = (k) => fresh.find(e => e.k === k);
+    const kind = PRIORITY.find(k => has2(k));
+    if (!kind) return null;
+    const e = has2(kind);
+    const gains = fresh.filter(x => x.k === 'gain');
+    const gainLine = gains.map(x => `${nm(x.seat)} ${gainsOf(x)}`).join('  ·  ');
+    const subs = [];
+    let head = { seat: e.seat === undefined ? null : e.seat, icon: '', title: '' };
+    switch (kind) {
+      case 'win': head = { seat: e.seat, icon: '🏆', title: `${nm(e.seat)} won the game!` }; break;
+      case 'start': head = { seat: null, icon: '⚔️', title: 'The game begins!' }; subs.push(`${nm(g.current)} ${g.current === mine ? 'place' : 'places'} first`); break;
+      case 'roll': {
+        const sum = e.dice[0] + e.dice[1];
+        head = { seat: e.seat, icon: '🎲', title: `${nm(e.seat)} rolled ${e.dice[0]} + ${e.dice[1]} = ${sum}` };
+        if (sum === 7) subs.push(fresh.some(x => x.k === 'seven') && g.step === 'discard' ? 'Seven! Big hands discard half, then the bandit moves.' : 'Seven! The bandit moves.');
+        else subs.push(gainLine || 'Nobody gets anything this time.');
+        break;
+      }
+      case 'bandit': {
+        const h = g.board.hexes[e.hex];
+        head = { seat: e.seat, icon: '🤠', title: `${nm(e.seat)} moved the bandit${h ? ' to ' + (A.RES_EMOJI[h.res] || '🏜️') + (h.num ? ' ' + h.num : '') : ''}` };
+        const s = fresh.find(x => x.k === 'steal' && x.from !== null && x.from !== undefined);
+        if (s) {
+          const ls = g.lastSteal && g.lastSteal.from === s.from && g.lastSteal.to === s.to ? g.lastSteal : null;
+          const what = ls && ls.res ? ' ' + A.RES_EMOJI[ls.res] : ' a card';
+          subs.push(s.to === mine ? `You stole${what} from ${nm(s.from)}` : s.from === mine ? `${nm(s.to)} stole${what} from you!` : `${nm(s.to)} stole a card from ${nm(s.from)}`);
+        }
+        break;
+      }
+      case 'steal': head = { seat: e.to, icon: '💰', title: `${nm(e.to)} played Monopoly on ${A.RES_EMOJI[e.res] || ''} and took ${e.n}` }; break;
+      case 'knight': head = { seat: e.seat, icon: '🤠', title: `${nm(e.seat)} played a Knight` }; subs.push('Now the bandit moves'); break;
+      case 'build': {
+        const setup = g.phase === 'setup' || (g.turnNo === 1 && g.step === 'roll'); // the last setup road lands in turn 1's roll step
+        head = { seat: e.seat, icon: PIECE_ICON[e.piece] || '🔨', title: `${nm(e.seat)} ${setup ? 'placed' : 'built'} a ${PIECE_NAME[e.piece] || 'piece'}` };
+        if (gains.length) subs.push(gainLine);
+        break;
+      }
+      case 'devPlay': head = { seat: e.seat, icon: '🛤️', title: `${nm(e.seat)} played Road Building` }; subs.push('2 free roads'); break;
+      case 'bankTrade':
+        head = e.card === 'yearOfPlenty' ? { seat: e.seat, icon: '🎁', title: `${nm(e.seat)} played Year of Plenty` }
+          : { seat: e.seat, icon: '🏦', title: `${nm(e.seat)} traded with the bank` };
+        if (e.give) subs.push(`${e.ratio * e.n}${A.RES_EMOJI[e.give]} → ${e.n}${A.RES_EMOJI[e.get]}`);
+        break;
+      case 'devBuy': head = { seat: e.seat, icon: '🃏', title: `${nm(e.seat)} bought a development card` }; break;
+      case 'tradeDone':
+        head = { seat: e.seat, icon: '🤝', title: `${nm(e.seat)} traded with ${nm(e.with)}` };
+        if (e.give) subs.push(`${nm(e.seat)} gave ${bundleEmoji(e.give)}, got ${bundleEmoji(e.want)}`);
+        break;
+      case 'tradeOffer':
+        head = { seat: e.seat, icon: '🤝', title: `${nm(e.seat)} offered a trade` };
+        if (e.give) subs.push(`${bundleEmoji(e.give)} for ${bundleEmoji(e.want)}`);
+        break;
+      case 'tradeDecline': head = { seat: e.seat, icon: '🙅', title: `${nm(e.seat)} said no to the trade` }; break;
+      case 'discard': head = { seat: e.seat, icon: '🗑️', title: `${nm(e.seat)} discarded cards` }; break;
+      case 'achieve': head = { seat: e.seat, icon: e.what === 'road' ? '🛣️' : '🛡️', title: `${nm(e.seat)} took ${e.what === 'road' ? 'Longest Road' : 'Largest Army'}` }; break;
+      case 'turn': head = { seat: e.seat, icon: '👉', title: e.seat === mine ? 'Your turn!' : `${nm(e.seat)}’s turn` }; break;
+    }
+    if (kind !== 'achieve') for (const a of fresh.filter(x => x.k === 'achieve')) subs.push(`${a.what === 'road' ? '🛣️' : '🛡️'} ${nm(a.seat)} took ${a.what === 'road' ? 'Longest Road' : 'Largest Army'}`);
+    if (kind !== 'turn' && kind !== 'start' && kind !== 'win') { const tn = fresh.find(x => x.k === 'turn' && x.seat === mine); if (tn) subs.push('Your turn!'); }
+    head.sub = subs.filter(Boolean).slice(0, 2).join(' · ');
+    head.kind = kind;
+    return head;
+  }
+
+  function showBanner(d, g) {
+    const el = $('banner');
+    const color = d.seat !== null && d.seat !== undefined && g.players[d.seat] ? g.players[d.seat].color : '#ffd54a';
+    el.style.setProperty('--bc', color);
+    el.innerHTML = `<span class="bn-ico">${d.icon}</span><div class="bn-txt"><b>${esc(d.title)}</b>${d.sub ? `<small>${esc(d.sub)}</small>` : ''}</div>`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => el.classList.remove('show'), Math.min(5200, 2300 + (d.title.length + (d.sub || '').length) * 38));
+  }
+  function showBigDice(e, g) {
+    const el = $('bigdice'), sum = e.dice[0] + e.dice[1];
+    const color = g.players[e.seat] ? g.players[e.seat].color : '#fff';
+    el.style.setProperty('--bc', color);
+    el.innerHTML = `<div class="bd-row"><span class="die">${FACES[e.dice[0]]}</span><span class="die">${FACES[e.dice[1]]}</span></div><div class="bd-sum${sum === 7 ? ' seven' : ''}">${sum}</div>`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(diceTimer);
+    diceTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+  function addPing(kind, id, color, ms) {
+    st.pings = (st.pings || []).filter(p => p.until > Date.now());
+    st.pings.push({ kind, id, color, until: Date.now() + ms });
+    clearTimeout(pingTimer);
+    pingTimer = setTimeout(() => { st.pings = (st.pings || []).filter(p => p.until > Date.now()); if (G()) renderBoard(); }, ms + 60);
+  }
+  function pingMarkup(geo) {
+    const now = Date.now(); let out = '';
+    for (const p of st.pings || []) {
+      if (p.until <= now) continue;
+      if (p.kind === 'v') { const v = geo.vertices[p.id]; if (v) out += `<g class="ping-g"><circle class="ping-core" cx="${v.x * S}" cy="${v.y * S}" r="30" fill="${p.color}"/><circle class="ping" cx="${v.x * S}" cy="${v.y * S}" r="30" stroke="${p.color}"/><circle class="ping p2" cx="${v.x * S}" cy="${v.y * S}" r="30" stroke="#fff"/></g>`; }
+      else if (p.kind === 'e') { const ed = geo.edges[p.id]; if (ed) { const [a, b] = ed.v.map(v => geo.vertices[v]); out += `<g class="ping-g"><line class="ping-line" x1="${a.x * S}" y1="${a.y * S}" x2="${b.x * S}" y2="${b.y * S}" stroke="#fff"/><line class="ping-line c" x1="${a.x * S}" y1="${a.y * S}" x2="${b.x * S}" y2="${b.y * S}" stroke="${p.color}"/></g>`; } }
+      else if (p.kind === 'h') { const c = geo.hexes[p.id]; if (c) out += `<g class="ping-g"><circle class="ping big" cx="${c.x * S}" cy="${c.y * S}" r="60" stroke="${p.color}"/><circle class="ping big p2" cx="${c.x * S}" cy="${c.y * S}" r="60" stroke="#fff"/></g>`; }
+    }
+    return out;
+  }
+  function gainBadge(seat) {
+    const x = st.gains && st.gains[seat];
+    return x && x.until > Date.now() ? `<span class="gain">${x.html}</span>` : '';
+  }
+  function handPlus(r) {
+    const x = st.handGain && st.handGain.until > Date.now() ? st.handGain.res[r] : 0;
+    return x ? `<i class="plus">+${x}</i>` : '';
+  }
+  // Returns true when a banner was shown for these events.
+  function announce(fresh, g) {
+    const mine = g.me ? g.me.seat : -1;
+    for (const e of fresh) {
+      const color = (s) => (g.players[s] ? g.players[s].color : '#fff');
+      if (e.k === 'build' && e.at !== undefined) addPing(e.piece === 'road' ? 'e' : 'v', e.at, color(e.seat), 2600);
+      if (e.k === 'bandit' && e.hex !== undefined) addPing('h', e.hex, color(e.seat), 2600);
+      if (e.k === 'gain' && e.got) {
+        st.gains = st.gains || {};
+        st.gains[e.seat] = { html: gainsOf(e), until: Date.now() + 4200 };
+        if (e.seat === mine) st.handGain = { res: e.got, until: Date.now() + 4200 };
+      }
+    }
+    if (fresh.some(e => e.k === 'gain')) {
+      clearTimeout(gainTimer);
+      gainTimer = setTimeout(() => { if (G()) { renderPlayers(); renderHand(); } }, 4300);
+    }
+    const roll = fresh.find(e => e.k === 'roll');
+    if (roll) showBigDice(roll, g);
+    const d = describe(fresh, g);
+    if (!d) return false;
+    showBanner(d, g);
+    return true;
+  }
+  function renderSideLog() {
+    const g = G(), ul = $('side-log-list');
+    if (!ul) return;
+    setHTML(ul, g.log.slice().reverse().map(l => `<li${l.seat !== null && g.players[l.seat] ? ` style="--pc:${g.players[l.seat].color}"` : ''}>${esc(l.text)}</li>`).join(''));
+  }
+  // build-cost cheat sheet (shown beside the board on wide screens)
+  function paintCosts() {
+    const el = $('costs');
+    if (!el) return;
+    const row = (icon, name, cost, extra) => `<li><span>${icon} ${name}${extra ? `<small>${extra}</small>` : ''}</span><b>${costText(cost)}</b></li>`;
+    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + '</ul>';
+  }
 
   // ---------- lobby ----------
   function renderLobby() {
@@ -181,7 +369,7 @@
     g.board.hexes.forEach((h, i) => {
       const c = geo.hexes[i], cx = c.x * S, cy = c.y * S;
       const pickable = st.mode === 'robber' && i !== g.robber;
-      out += `<g class="tile${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}${h.num === rolled && st.flash ? ' hit' : ''}" data-k="h" data-id="${i}">` +
+      out += `<g class="tile${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}${h.num === rolled && st.flash && i !== g.robber ? ' hit' : ''}" data-k="h" data-id="${i}">` +
         `<polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="${A.COLORS[h.res]}" stroke="#f3e2b3" stroke-width="6"/>${A.deco(h.res, cx, cy)}` +
         (h.num ? A.token(cx, cy, h.num) : '') + '</g>';
     });
@@ -196,6 +384,8 @@
       const p = geo.vertices[v], color = g.players[b.owner].color;
       out += b.type === 'city' ? A.city(p.x * S, p.y * S, color) : A.settlement(p.x * S, p.y * S, color);
     }
+    // pings on what just happened (new road/settlement/city, bandit move), in the mover's color
+    out += pingMarkup(geo);
     // bandit
     { const c = geo.hexes[g.robber]; out += A.bandit(c.x * S, c.y * S - 4 + (g.board.hexes[g.robber].num ? -36 : 0)); }
     // highlights
@@ -354,17 +544,17 @@
     } else st.mode = null;
     if (!st.sel) hideConfirm();
     // flash rolled tiles
-    if (g.dice && (!prev || prev.turnNo !== g.turnNo || !prev.dice)) { st.flash = true; setTimeout(() => { st.flash = false; if (G()) renderBoard(); }, 1600); }
-    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice(); renderHint();
+    if (g.dice && (!prev || prev.turnNo !== g.turnNo || !prev.dice)) { st.flash = true; setTimeout(() => { st.flash = false; if (G()) renderBoard(); }, 2800); }
+    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice(); renderHint(); renderSideLog();
     // new log lines -> toast the latest one
     const last = g.log[g.log.length - 1];
-    if (last && last.t !== st.lastLog) { if (st.lastLog !== -1) toast(stealText(g) || last.text); st.lastLog = last.t; }
+    if (last && last.t !== st.lastLog) { if (st.lastLog !== -1 && !st.announced) toast(stealText(g) || last.text); st.lastLog = last.t; }
     // forced sheets
     const need = g.discardNeed && me() && g.discardNeed[me().seat];
     if (need && st.sheet !== 'discard') openSheet('discard', { need });
     else if (!need && st.sheet === 'discard') closeSheet();
     if (g.phase === 'over' && st.sheet !== 'over') openSheet('over');
-    if (st.sheet && st.sheet !== 'over' && st.sheet !== 'discard' && st.sheet !== 'rules' && st.sheet !== 'log') refreshSheet();
+    if (st.sheet && st.sheet !== 'over' && st.sheet !== 'discard' && st.sheet !== 'rules' && st.sheet !== 'log' && st.sheet !== 'settings') refreshSheet();
   }
   function stealText(g) {
     const s = g.lastSteal, last = g.log[g.log.length - 1];
@@ -380,7 +570,7 @@
       return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="--pc:${p.color}">` +
         `<span class="pname">${esc(p.name)}${p.bot ? ' 🤖' : ''}${away ? ' 📵' : ''}${seat.auto && !p.bot ? ' 🤖' : ''}</span>` +
         `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}</span>` +
-        `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}</span></button>`;
+        `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}</span>${gainBadge(i)}</button>`;
     }).join(''))) return;
     $('players').querySelectorAll('.pchip').forEach(b => { b.onclick = () => openSheet('player', { seat: Number(b.dataset.seat) }); });
   }
@@ -485,7 +675,7 @@
   function renderHand() {
     const m = me();
     if (!m) { setHTML($('hand'), '<div class="spectate">Watching</div>'); return; }
-    if (!setHTML($('hand'), RES.map(r => `<div class="card r-${r}${m.hand[r] ? '' : ' zero'}"><span class="em">${A.RES_EMOJI[r]}</span><b>${m.hand[r]}</b><small>${A.RES_NAME[r]}</small></div>`).join('') +
+    if (!setHTML($('hand'), RES.map(r => `<div class="card r-${r}${m.hand[r] ? '' : ' zero'}"><span class="em">${A.RES_EMOJI[r]}</span><b>${m.hand[r]}</b><small>${A.RES_NAME[r]}</small>${handPlus(r)}</div>`).join('') +
       `<button class="card dev" id="hand-dev"><span class="em">🃏</span><b>${m.dev.length}</b><small>Cards</small></button>`)) return;
     $('hand-dev').onclick = () => openSheet('dev');
   }
@@ -539,6 +729,14 @@
       if (y) y.onclick = () => act({ type: 'respondTrade', id: t.id, accept: true });
       if (n) n.onclick = () => act({ type: 'respondTrade', id: t.id, accept: false });
     }
+  }
+
+  // ---------- bot speed (the host picks it for the room; the server paces the bots) ----------
+  function speedRow() {
+    if (!st.room) return '';
+    const cur = st.room.speed || 'normal', host = st.room.hostId === pid;
+    const b = (v, label) => `<button class="seg-b${cur === v ? ' on' : ''}" data-speed="${v}"${host ? '' : ' disabled'} aria-pressed="${cur === v}">${label}</button>`;
+    return `<div class="snd-row" style="display:block"><div>Game speed<small>${host ? 'How fast the bots play' : 'The host picks how fast the bots play'}</small></div><div class="seg">${b('slow', 'Slow')}${b('normal', 'Normal')}${b('fast', 'Fast')}</div></div>`;
   }
 
   // ---------- sheets ----------
@@ -595,6 +793,7 @@
           sw('sw-bgm', audio.settings.bgm, 'Music', 'Medieval folk in the background') +
           `<div class="snd-row" style="display:block"><div>Music volume</div><input type="range" id="bgm-vol" min="0" max="100" value="${Math.round(audio.settings.bgmVol * 100)}" aria-label="Music volume"></div>` +
           sw('sw-music', audio.settings.music, 'Island waves', 'Soft ocean in the background') +
+          speedRow() +
           '<button class="big" id="snd-test">▶ Test the dice</button>' +
           sw('sw-tips', store.get('tips') !== '0', 'Tips for beginners', 'A hint line that says what to do next') +
           '<button class="big howto-cta" id="open-howto">📖 How to play</button>' +
@@ -680,6 +879,7 @@
     on('sw-sfx', () => { audio.setSfx(!audio.settings.sfx); if (audio.settings.sfx) audio.play('tap'); });
     on('sw-bgm', () => audio.setBgm(!audio.settings.bgm));
     on('sw-music', () => audio.setMusic(!audio.settings.music));
+    el.querySelectorAll('[data-speed]').forEach(b => { b.onclick = () => { store.set('speed', b.dataset.speed); socket.emit('speed', { speed: b.dataset.speed }); }; });
     on('sw-tips', () => { store.set('tips', store.get('tips') === '0' ? '1' : '0'); refreshSheet(); if (G()) renderHint(); });
     on('snd-test', () => { audio.unlock(); audio.play('dice1'); });
     on('open-howto', () => openHowto());
@@ -718,4 +918,5 @@
     on('ov-again', () => { closeSheet(); st.lastLog = -1; socket.emit('rematch'); });
     on('ov-home', () => { closeSheet(); evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; st.game = null; history.replaceState(null, '', '/'); show('home'); });
   }
+  paintCosts();
 })();

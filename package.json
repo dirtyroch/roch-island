@@ -11,7 +11,8 @@
     "test": "node --test test/*.test.js",
     "sim": "node scripts/sim.js 1000",
     "playtest": "node scripts/playtest.js",
-    "screens": "node scripts/screens.js"
+    "screens": "node scripts/screens.js",
+    "shots": "node scripts/shots.js"
   },
   "dependencies": {
     "express": "^5.1.0",

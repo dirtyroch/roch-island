@@ -6,6 +6,7 @@ const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const E = require('./lib/engine');
 const { decide } = require('./lib/bot');
+const pace = require('./lib/pace');
 
 const COLORS = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8'];
 const COLOR_NAMES = ['Red', 'Blue', 'Orange', 'Purple'];
@@ -21,7 +22,9 @@ function cleanName(s) {
 const validId = (id) => typeof id === 'string' && /^[a-z0-9-]{8,40}$/i.test(id);
 
 function createGameServer(opts = {}) {
-  const botDelay = Number(opts.botDelay ?? process.env.BOT_DELAY ?? 900);
+  // A fixed botDelay (tests, sims, BOT_DELAY) means "fast mode". Otherwise bots are paced by what just happened and the room speed.
+  const fixedDelay = opts.botDelay ?? process.env.BOT_DELAY;
+  const botDelay = fixedDelay === undefined || fixedDelay === '' ? null : Number(fixedDelay);
   const rnd = opts.rnd || Math.random;
   const rooms = new Map();
   const app = express();
@@ -57,7 +60,7 @@ function createGameServer(opts = {}) {
   function freeColor(room) { return COLORS.findIndex(c => !room.seats.some(s => s.color === c)); }
 
   function newRoom(host) {
-    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0 };
+    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0 };
     rooms.set(room.code, room);
     return room;
   }
@@ -75,7 +78,7 @@ function createGameServer(opts = {}) {
 
   function roomView(room) {
     return {
-      code: room.code, hostId: room.hostId, started: !!room.game,
+      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed,
       seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, bot: s.bot, auto: s.auto, connected: s.connected })),
     };
   }
@@ -95,10 +98,14 @@ function createGameServer(opts = {}) {
   function scheduleBots(room) {
     if (room.timer || !room.game || room.game.phase === 'over') return;
     const g = room.game;
+    // what happened since the last look decides how long to wait (even when no bot is up yet)
+    const fresh = (g.events || []).filter(e => e.n > room.paceN);
+    room.paceN = g.evN || 0;
     const cand = new Set(E.waitingOn(g));
     if (g.trade) g.players.forEach((_, i) => cand.add(i));
     const ready = [...cand].filter(i => room.seats[i] && room.seats[i].auto);
     if (!ready.length) return;
+    const wait = botDelay !== null ? botDelay : pace.delayFor(fresh, room.speed);
     room.timer = setTimeout(() => {
       room.timer = null;
       if (!rooms.has(room.code) || !room.game || room.game.phase === 'over') return;
@@ -115,11 +122,12 @@ function createGameServer(opts = {}) {
         broadcast(room);
         return;
       }
-    }, g.trade && g.trade.from !== g.current ? botDelay : botDelay);
+    }, wait);
   }
 
   function startGame(room) {
     const seed = Math.floor(rnd() * 2 ** 32);
+    room.paceN = 0;
     room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, bot: s.bot })), seed);
   }
 
@@ -222,6 +230,11 @@ function createGameServer(opts = {}) {
       const s = room.seats[Number(d.seat)];
       if (!s || s.bot || s.connected) return;
       s.auto = true; s.autoBecause = 'away';
+      broadcast(room);
+    });
+    socket.on('speed', (d = {}) => {
+      if (!hostOnly()) return;
+      room.speed = pace.normSpeed(d.speed);
       broadcast(room);
     });
     socket.on('rematch', () => {
