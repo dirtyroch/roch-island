@@ -522,26 +522,16 @@
     let out = '<defs><radialGradient id="sea" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#3a9cc0"/><stop offset="1" stop-color="#1d5f80"/></radialGradient></defs>';
     out += '<rect x="-900" y="-900" width="1800" height="1800" fill="url(#sea)"/>';
     out += `<polygon points="${islandOutline(5.35)}" fill="#5eb0c9" opacity=".4"/>`;
-    // Identical 3-crest symbols, all upright and curling right. Placed in the
-    // visible water only (viewBox -540,-500,1080,1000; sand hex ~505 / flats
-    // ~437; ports on the mid-sides) with margin so none clip at the edge,
-    // including during the 12% / -10% bob of the larger motif.
-    const spots = [
-      [400, -380, ''],
-      [370, -420, 'w2'],
-      [420, -300, 'w3'],
-      [-400, -380, 'w2'],
-      [-360, -420, ''],
-      [-430, -350, 'w3'],
-      [400, 380, ''],
-      [370, 420, 'w3'],
-      [420, 300, 'w2'],
-      [-400, 380, 'w3'],
-      [-360, 420, ''],
-      [-430, 350, 'w2']
-    ];
-    for (const [x, y, cls] of spots) {
-      out += `<g transform="translate(${x},${y})" pointer-events="none"><g class="wave${cls ? ' ' + cls : ''}">${A.wave()}</g></g>`;
+    // Identical 3-crest symbols, all upright and curling right. Placement is
+    // computed from each motif's swept bounding box (stroke, wobble, and the
+    // 12% / -10% bob) so no two waves can overlap, with a 15% motif-height
+    // gap, and so they stay in the water clear of the viewBox edge, sand,
+    // ports, piers, tokens, and the robber. Fewer waves are used if 12
+    // cannot fit at this size.
+    const spots = WAVE.placeWaves(st.geo, G().board.ports);
+    for (const s of spots) {
+      const cls = s.cls ? ' ' + s.cls : '';
+      out += `<g transform="translate(${s.x},${s.y})" pointer-events="none"><g class="wave${cls}">${A.wave()}</g></g>`;
     }
     el.innerHTML = out;
   }
