@@ -524,20 +524,21 @@
     out += `<polygon points="${islandOutline(5.35)}" fill="#5eb0c9" opacity=".4"/>`;
     // Identical 3-crest symbols, all upright and curling right. Placed in the
     // visible water only (viewBox -540,-500,1080,1000; sand hex ~505 / flats
-    // ~437; ports on the mid-sides) with margin so none clip at the edge.
+    // ~437; ports on the mid-sides) with margin so none clip at the edge,
+    // including during the 12% / -10% bob of the larger motif.
     const spots = [
-      [410, -385, ''],
-      [460, -330, 'w2'],
-      [220, -465, 'w3'],
-      [-410, -385, 'w2'],
-      [-460, -330, ''],
-      [-220, -465, 'w3'],
-      [410, 385, ''],
-      [460, 330, 'w3'],
-      [220, 465, 'w2'],
-      [-410, 385, 'w3'],
-      [-460, 330, ''],
-      [-220, 465, 'w2']
+      [400, -380, ''],
+      [360, -420, 'w2'],
+      [420, -300, 'w3'],
+      [-400, -380, 'w2'],
+      [-360, -420, ''],
+      [-420, -300, 'w3'],
+      [400, 380, ''],
+      [360, 420, 'w3'],
+      [420, 300, 'w2'],
+      [-400, 380, 'w3'],
+      [-360, 420, ''],
+      [-420, 300, 'w2']
     ];
     for (const [x, y, cls] of spots) {
       out += `<g transform="translate(${x},${y})" pointer-events="none"><g class="wave${cls ? ' ' + cls : ''}">${A.wave()}</g></g>`;
