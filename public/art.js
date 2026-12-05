@@ -109,6 +109,14 @@
     const label = RES_NAME[res] || (res === 'any' ? 'Any' : String(res));
     return `<svg class="res-mark res-${res}" width="${size}" height="${size}" viewBox="-50 -50 100 100" aria-label="${label}" focusable="false" xmlns="http://www.w3.org/2000/svg">${resInner(res)}</svg>`;
   }
+  // A small die face (1-6) as inline SVG, for the game log. Pips follow a real die.
+  const PIP_AT = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+  function die(n, size) {
+    size = size || 20;
+    n = PIP_AT[n] ? n : 1;
+    const pips = PIP_AT[n].map(([x, y]) => `<circle cx="${x * 24}" cy="${y * 24}" r="${n === 1 ? 13 : 9.5}" fill="${n === 1 ? '#e2453c' : '#22303a'}"/>`).join('');
+    return `<svg class="die-mark" width="${size}" height="${size}" viewBox="-50 -50 100 100" aria-label="die showing ${n}" focusable="false" xmlns="http://www.w3.org/2000/svg"><rect x="-44" y="-44" width="88" height="88" rx="20" fill="#fffdf6" stroke="#22303a" stroke-width="7"/>${pips}</svg>`;
+  }
   // Same badge as a <g> for use inside the board SVG (ports, etc.).
   function markGroup(res, x, y, size) {
     const k = (size || 22) / 100;
@@ -155,5 +163,5 @@
     return '<g class="wave-art" transform="scale(' + k + ')" pointer-events="none">' +
       d.map(p => '<path d="' + p + '" ' + o + '/>').join('') + '</g>';
   }
-  window.ART = { icon, mark, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
+  window.ART = { icon, mark, die, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
 })();

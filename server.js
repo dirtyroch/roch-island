@@ -7,6 +7,7 @@ const QRCode = require('qrcode');
 const E = require('./lib/engine');
 const { decide } = require('./lib/bot');
 const pace = require('./lib/pace');
+const AV = require('./lib/avatars');
 
 const COLORS = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8'];
 const COLOR_NAMES = ['Red', 'Blue', 'Orange', 'Purple'];
@@ -64,22 +65,30 @@ function createGameServer(opts = {}) {
     rooms.set(room.code, room);
     return room;
   }
-  function addHuman(room, id, name) {
-    const ci = freeColor(room);
-    room.seats.push({ id, name: name || `Player ${room.seats.length + 1}`, color: COLORS[ci], colorName: COLOR_NAMES[ci], bot: false, auto: false, connected: true });
+  const usedAvatars = (room) => room.seats.map(s => s.avatar);
+  // a saved color is honored when it is still free; otherwise the next free one
+  function colorFor(room, want) {
+    const wi = COLORS.indexOf(want);
+    return wi >= 0 && !room.seats.some(s => s.color === COLORS[wi]) ? wi : freeColor(room);
+  }
+  function addHuman(room, id, name, prefs = {}) {
+    const ci = colorFor(room, prefs.color);
+    const avatar = AV.isAvatar(prefs.avatar) ? prefs.avatar : AV.pickAvatar(usedAvatars(room), rnd);
+    room.seats.push({ id, name: name || `Player ${room.seats.length + 1}`, color: COLORS[ci], colorName: COLOR_NAMES[ci], avatar, bot: false, auto: false, connected: true });
   }
   function addBot(room) {
     const used = new Set(room.seats.map(s => s.name));
     const name = BOT_NAMES.find(n => !used.has(n)) || 'Bot';
     const ci = freeColor(room);
-    room.seats.push({ id: 'bot-' + Math.random().toString(36).slice(2, 10), name, color: COLORS[ci], colorName: COLOR_NAMES[ci], bot: true, auto: true, connected: true });
+    const avatar = AV.pickAvatar(usedAvatars(room), rnd, AV.BOT_AVATARS.some(e => !usedAvatars(room).includes(e)) ? AV.BOT_AVATARS : AV.AVATARS);
+    room.seats.push({ id: 'bot-' + Math.random().toString(36).slice(2, 10), name, color: COLORS[ci], colorName: COLOR_NAMES[ci], avatar, bot: true, auto: true, connected: true });
   }
   const seatOf = (room, pid) => room.seats.findIndex(s => s.id === pid);
 
   function roomView(room) {
     return {
       code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed,
-      seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, bot: s.bot, auto: s.auto, connected: s.connected })),
+      seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, avatar: s.avatar, bot: s.bot, auto: s.auto, connected: s.connected })),
     };
   }
   function broadcast(room) {
@@ -128,7 +137,7 @@ function createGameServer(opts = {}) {
   function startGame(room) {
     const seed = Math.floor(rnd() * 2 ** 32);
     room.paceN = 0;
-    room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, bot: s.bot })), seed);
+    room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, avatar: s.avatar, bot: s.bot })), seed);
   }
 
   io.on('connection', (socket) => {
@@ -156,7 +165,7 @@ function createGameServer(opts = {}) {
       const r = rooms.get(code);
       if (!r || !validId(d.playerId)) return socket.emit('hello', { ok: false });
       if (seatOf(r, d.playerId) < 0 && !(d.join && !r.game && r.seats.length < MAX_SEATS)) return socket.emit('hello', { ok: false, room: code, started: !!r.game, full: r.seats.length >= MAX_SEATS });
-      if (seatOf(r, d.playerId) < 0) addHuman(r, d.playerId, cleanName(d.name));
+      if (seatOf(r, d.playerId) < 0) addHuman(r, d.playerId, cleanName(d.name), d);
       if (room && room !== r) detach();
       attach(r, d.playerId);
       socket.emit('hello', { ok: true, code: r.code });
@@ -166,7 +175,7 @@ function createGameServer(opts = {}) {
       if (!validId(d.playerId)) return oops('Reload the page and try again.');
       if (room) detach();
       const r = newRoom({ id: d.playerId });
-      addHuman(r, d.playerId, cleanName(d.name));
+      addHuman(r, d.playerId, cleanName(d.name), d);
       attach(r, d.playerId);
       socket.emit('hello', { ok: true, code: r.code });
       broadcast(r);
@@ -179,7 +188,7 @@ function createGameServer(opts = {}) {
       if (seatOf(r, d.playerId) < 0) {
         if (r.game) return oops('That game already started.');
         if (r.seats.length >= MAX_SEATS) return oops('That room is full (4 players).');
-        addHuman(r, d.playerId, cleanName(d.name));
+        addHuman(r, d.playerId, cleanName(d.name), d);
       }
       if (room && room !== r) detach();
       attach(r, d.playerId);
@@ -208,6 +217,17 @@ function createGameServer(opts = {}) {
       const s = room.seats[seatOf(room, pid)];
       const n = cleanName(d.name);
       if (s && n) { s.name = n; broadcast(room); }
+    });
+    // Lobby only: pick your buddy (emoji) and, if it is free, your color. Anything off the list is ignored.
+    socket.on('setAvatar', (d = {}) => {
+      if (!room || room.game) return;
+      const s = room.seats[seatOf(room, pid)];
+      if (!s) return;
+      let changed = false;
+      if (AV.isAvatar(d.avatar) && d.avatar !== s.avatar) { s.avatar = d.avatar; changed = true; }
+      const ci = COLORS.indexOf(d.color);
+      if (ci >= 0 && COLORS[ci] !== s.color && !room.seats.some(o => o !== s && o.color === COLORS[ci])) { s.color = COLORS[ci]; s.colorName = COLOR_NAMES[ci]; changed = true; }
+      if (changed) broadcast(room);
     });
     socket.on('start', () => {
       if (!hostOnly() || room.game) return;

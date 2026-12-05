@@ -340,11 +340,181 @@
     return spots;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // Whole-ocean fill. The sea is one flat color that matches the page, and
+  // waves are scattered over every part of the ocean the player can pan or zoom
+  // to. Blue-noise by random sequential placement, then a shuffled fill pass so
+  // no big hole is left. Deterministic (fixed seed) so every phone gets the
+  // same ocean, and nothing moves while the waves bob.
+  // ---------------------------------------------------------------------------
+  const FIT = { w: 1080, h: 1000 };   // app.js fitBoard()
+  const ZOOM_MIN_DIV = 4, ZOOM_MAX_MUL = 1.3; // zoomAt()
+  const PAN = { x0: -600, x1: 600, y0: -560, y1: 560 }; // clampVB()
+  const OCEAN_GAP = 30;        // clear water between any two wave boxes (min is 15% of height)
+  const OCEAN_SAND_CLEAR = 22;
+  const OCEAN_PORT_CLEAR = 18;
+  const OCEAN_SEED = 20261205;
+  const OCEAN_MAX_HALF = { x: 3200, y: 3200 };
+  const MAX_EMPTY_R = 125;       // largest empty circle of open water allowed, in board units (a wave is 146 wide)
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  // Every world rect the board view can show for a board-wrap of rw x rh pixels:
+  // the union over zoom levels of (pan range + half the visible window).
+  function reachableBounds(rw, rh) {
+    let hx = 0, hy = 0;
+    const wMin = FIT.w / ZOOM_MIN_DIV, wMax = FIT.w * ZOOM_MAX_MUL;
+    for (let i = 0; i <= 16; i++) {
+      const w = wMin + (wMax - wMin) * i / 16, h = w * FIT.h / FIT.w;
+      const k = Math.max(w / rw, h / rh);
+      const visW = rw * k, visH = rh * k;
+      // viewBox x in [PAN.x0 - 0.7w, PAN.x1 - 0.3w]; the view is centered on it.
+      const cx = Math.max(Math.abs(PAN.x0 - 0.7 * w + w / 2), Math.abs(PAN.x1 - 0.3 * w + w / 2));
+      const cy = Math.max(Math.abs(PAN.y0 - 0.7 * h + h / 2), Math.abs(PAN.y1 - 0.3 * h + h / 2));
+      hx = Math.max(hx, cx + visW / 2);
+      hy = Math.max(hy, cy + visH / 2);
+    }
+    hx = Math.min(hx + 60, OCEAN_MAX_HALF.x);
+    hy = Math.min(hy + 60, OCEAN_MAX_HALF.y);
+    return { x0: -hx, x1: hx, y0: -hy, y1: hy };
+  }
+
+  function oceanForbidden(b, portList, geo) {
+    // Waves, with bob, stay off the sand, ports, piers, tokens and robber.
+    // The board edge no longer matters: the ocean has none.
+    if (b.x0 > 700 || b.x1 < -700 || b.y0 > 700 || b.y1 < -700) return false;
+    if (aabbHitsHex(b, SAND_R + OCEAN_SAND_CLEAR)) return true;
+    if (hexClearance(b, SAND_R) < OCEAN_SAND_CLEAR - 1e-6) return true;
+    if (portClearance(b, portList) < OCEAN_PORT_CLEAR - 1e-6) return true;
+    if (pieceClearance(b, geo) < TOKEN_CLEAR - 1e-6) return true;
+    return false;
+  }
+
+  function placeOcean(geo, ports, bounds, opts) {
+    opts = opts || {};
+    const m = waveMetrics();
+    const gap = Math.max(opts.gap || OCEAN_GAP, m.minSep);
+    const rnd = mulberry32(opts.seed || OCEAN_SEED);
+    const portList = portGeometry(geo, ports);
+    const B = bounds || reachableBounds(400, 600);
+    const cell = 120;
+    const hash = new Map();
+    const key = (i, j) => i + ',' + j;
+    const placed = [];
+    const hw = m.swept.maxX - m.swept.minX, hh = m.swept.maxY - m.swept.minY;
+    function fits(x, y) {
+      const b = sweptBox(x, y, m);
+      // inflate by the gap: a neighbor may not intrude on the inflated box
+      const gx0 = b.x0 - gap, gx1 = b.x1 + gap, gy0 = b.y0 - gap, gy1 = b.y1 + gap;
+      const i0 = Math.floor(gx0 / cell), i1 = Math.floor(gx1 / cell);
+      const j0 = Math.floor(gy0 / cell), j1 = Math.floor(gy1 / cell);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const list = hash.get(key(i, j));
+        if (!list) continue;
+        for (const q of list) {
+          if (q.x1 > gx0 && q.x0 < gx1 && q.y1 > gy0 && q.y0 < gy1) return null;
+        }
+      }
+      if (oceanForbidden(b, portList, geo)) return null;
+      return b;
+    }
+    function add(x, y, b) {
+      const spot = { x, y, cls: ['', 'w2', 'w3'][Math.floor(rnd() * 3)], x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
+      placed.push(spot);
+      const i0 = Math.floor(b.x0 / cell), i1 = Math.floor(b.x1 / cell);
+      const j0 = Math.floor(b.y0 / cell), j1 = Math.floor(b.y1 / cell);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const k = key(i, j);
+        if (!hash.has(k)) hash.set(k, []);
+        hash.get(k).push(spot);
+      }
+    }
+    const xMin = B.x0 - m.swept.minX, xMax = B.x1 - m.swept.maxX;
+    const yMin = B.y0 - m.swept.minY, yMax = B.y1 - m.swept.maxY;
+    // 1) random darts: organic, blue-noise-like scatter
+    const area = (xMax - xMin) * (yMax - yMin);
+    const darts = Math.round(area / ((hw + gap) * (hh + gap)) * 4);
+    for (let n = 0; n < darts; n++) {
+      const x = xMin + rnd() * (xMax - xMin), y = yMin + rnd() * (yMax - yMin);
+      const b = fits(x, y);
+      if (b) add(x, y, b);
+    }
+    // 2) fill pass: shuffled fine grid so any remaining hole that can hold a wave gets one
+    const step = 10;
+    const cells = [];
+    for (let y = yMin; y <= yMax; y += step) for (let x = xMin; x <= xMax; x += step) cells.push([x, y]);
+    for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = cells[i]; cells[i] = cells[j]; cells[j] = t; }
+    for (const [x0, y0] of cells) {
+      const x = x0 + (rnd() - 0.5) * step, y = y0 + (rnd() - 0.5) * step;
+      const b = fits(x, y);
+      if (b) add(x, y, b);
+    }
+    // stable order: top-to-bottom, so the DOM reads naturally and diffs are clean
+    placed.sort((a, b) => a.y - b.y || a.x - b.x);
+    return placed.map(p => ({ x: round1(p.x), y: round1(p.y), cls: p.cls }));
+  }
+  function round1(n) { return Math.round(n * 10) / 10; }
+
+  function distPointBox(px, py, b) {
+    const dx = Math.max(b.x0 - px, 0, px - b.x1), dy = Math.max(b.y0 - py, 0, py - b.y1);
+    return Math.hypot(dx, dy);
+  }
+  function distPointSeg(px, py, ax, ay, bx, by) {
+    const vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1;
+    let t = ((px - ax) * vx + (py - ay) * vy) / L; t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
+  }
+
+  // Largest empty circle of open water in `rect` (world units): its center is
+  // water, and it touches a wave box, the sand, or a port at its edge.
+  // `boxes` are world AABBs (with stroke and bob); `portList` is portGeometry()
+  // (or any [{px, py}]). Returns { r, x, y }.
+  function largestEmptyWater(boxes, rect, portList, step) {
+    step = step || 16;
+    const hv = hexVertices(SAND_R);
+    const inRect = boxes.filter(b => b.x1 > rect.x0 - 400 && b.x0 < rect.x1 + 400 && b.y1 > rect.y0 - 400 && b.y0 < rect.y1 + 400);
+    let best = { r: 0, x: 0, y: 0 };
+    for (let y = rect.y0; y <= rect.y1; y += step) {
+      for (let x = rect.x0; x <= rect.x1; x += step) {
+        if (inFlatTopHex(x, y, SAND_R)) continue;
+        let r = Infinity, dead = false;
+        for (const p of portList) {
+          const d = Math.hypot(x - p.px, y - p.py) - PORT_R;
+          if (d <= 0) { dead = true; break; }
+          if (d < r) r = d;
+        }
+        if (dead) continue;
+        if (Math.abs(x) < 700 && Math.abs(y) < 700) {
+          for (let i = 0; i < 6; i++) {
+            const a = hv[i], c = hv[(i + 1) % 6];
+            const d = distPointSeg(x, y, a.x, a.y, c.x, c.y);
+            if (d < r) r = d;
+          }
+        }
+        for (const b of inRect) {
+          const d = distPointBox(x, y, b);
+          if (d < r) { r = d; if (r <= best.r) break; }
+        }
+        if (r > best.r && r < Infinity) best = { r, x, y };
+      }
+    }
+    return best;
+  }
+
   return {
     S, SQRT3, VIEWBOX, EDGE_MARGIN, SAND_R, SAND_CLEAR, PORT_R, PORT_CLEAR,
     PIER_HALF, PIER_CLEAR, TOKEN_R, TOKEN_CLEAR, BANDIT_R, BANDIT_CLEAR,
     BOB_X, BOB_Y, PORT_SLOTS, LEGACY_SPOTS_00E45F5,
     waveMetrics, sweptBox, boxGap, inFlatTopHex, aabbHitsHex,
-    checkLayout, placeWaves, portGeometry
+    checkLayout, placeWaves, portGeometry,
+    reachableBounds, placeOcean, largestEmptyWater, OCEAN_GAP, MAX_EMPTY_R, FIT, PAN
   };
 }));

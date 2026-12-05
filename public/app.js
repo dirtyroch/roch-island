@@ -19,6 +19,26 @@
   let pid = store.get('pid');
   if (!pid || !/^[a-z0-9-]{8,40}$/i.test(pid)) { pid = 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store.set('pid', pid); }
 
+  // ---------- buddy (avatar) ----------
+  // Same idea as Rochasaurus Rex: an emoji buddy and a color, remembered on this device, no account.
+  // The color is the player's seat color, so the buddy, the card, and the log all match.
+  const AVATARS = ['🦖', '🦕', '🐊', '🐢', '🦎', '🐉', '🐲', '🥚', '🌋', '🦴', '🌵', '🤠', '🐸', '🦊', '🐼', '🐙', '🦄', '🐧'];
+  const SEAT_COLORS = [['#e2453c', 'Red'], ['#2f6fde', 'Blue'], ['#f08a24', 'Orange'], ['#8a4fd8', 'Purple']];
+  const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+  function loadBuddy() {
+    let b = null;
+    try { b = JSON.parse(store.get('avatar') || 'null'); } catch { b = null; }
+    if (!b || !AVATARS.includes(b.avatar)) b = { avatar: pickOne(AVATARS.slice(0, 6)), color: (b && SEAT_COLORS.some(c => c[0] === b.color)) ? b.color : null };
+    if (b.color && !SEAT_COLORS.some(c => c[0] === b.color)) b.color = null;
+    return b;
+  }
+  let buddy = loadBuddy();
+  const saveBuddy = () => store.set('avatar', JSON.stringify(buddy));
+  saveBuddy();
+  const avatarHTML = (emoji, color, cls) => `<span class="avatar${cls ? ' ' + cls : ''}" style="background:${esc(color || '#cfd8dc')}" aria-hidden="true">${esc(emoji || '❔')}</span>`;
+  const tint = (hex, a) => { const m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return `rgba(120,130,140,${a})`; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  const buddyPrefs = () => ({ avatar: buddy.avatar, color: buddy.color || undefined });
+
   const st = { room: null, game: null, geo: null, mode: null, sel: null, lastLog: -1, boardKey: '', vb: null, fit: null, lastDice: null, sheet: null, draft: null };
   const socket = io({ transports: ['websocket', 'polling'] });
 
@@ -97,12 +117,12 @@
   if (linkCode) $('code').value = linkCode.toUpperCase();
 
   function myName() { const n = $('name').value.trim(); if (n) store.set('name', n); return n; }
-  $('btn-create').onclick = () => { if (!myName()) return askName(); socket.emit('create', { playerId: pid, name: myName() }); };
+  $('btn-create').onclick = () => { if (!myName()) return askName(); socket.emit('create', { playerId: pid, name: myName(), ...buddyPrefs() }); };
   $('btn-join').onclick = () => {
     const code = $('code').value.trim().toUpperCase();
     if (code.length !== 4) return toast('Type the 4-letter room code.', true);
     if (!myName()) return askName();
-    socket.emit('join', { code, playerId: pid, name: myName() });
+    socket.emit('join', { code, playerId: pid, name: myName(), ...buddyPrefs() });
   };
   $('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); });
   function askName() { $('name').focus(); toast('Type your name first.', true); }
@@ -120,7 +140,7 @@
   // ---------- socket ----------
   function hello() {
     const code = linkCode ? linkCode.toUpperCase() : store.get('code');
-    if (code) socket.emit('hello', { code, playerId: pid, name: myName(), join: !!linkCode && !!myName() });
+    if (code) socket.emit('hello', { code, playerId: pid, name: myName(), join: !!linkCode && !!myName(), ...buddyPrefs() });
   }
   socket.on('connect', hello);
   socket.on('hello', (d) => {
@@ -329,10 +349,32 @@
     showBanner(d, g);
     return true;
   }
+  // One log line. The player's color shows as a thick edge, a tint, a colored buddy badge and a
+  // colored name chip. Rolls show the dice; resource gains show each resource's icon and +N,
+  // using the same icons as the hand bar.
+  function logLine(l, g) {
+    const p = l.seat !== null && l.seat !== undefined ? g.players[l.seat] : null;
+    const chip = p ? `<span class="lg-name">${esc(p.name)}</span>` : '';
+    const rest = (t) => (p && String(t).startsWith(p.name) ? chip + esc(String(t).slice(p.name.length)) : esc(t));
+    let body, cls = 'lg';
+    if (l.k === 'roll' && Array.isArray(l.dice) && p) {
+      const sum = l.dice[0] + l.dice[1];
+      cls += ' lg-roll' + (sum === 7 ? ' seven' : '');
+      body = `${chip} rolled <span class="lg-dice">${A.die(l.dice[0], 22)}${A.die(l.dice[1], 22)}</span><b class="lg-sum">${sum}</b>`;
+    } else if (l.k === 'seven') {
+      cls += ' lg-roll seven';
+      body = `<span class="lg-dice">${A.die(3, 22)}${A.die(4, 22)}</span>${esc(l.text)}`;
+    } else if (l.k === 'gain' && l.got && p) {
+      cls += ' lg-gainline';
+      body = `${chip} got ` + RES.filter(r => l.got[r]).map(r => `<span class="lg-gain">${A.mark(r, 22)}<b>+${l.got[r]}</b></span>`).join('');
+    } else body = rest(l.text);
+    const style = p ? ` style="--pc:${p.color};--pt:${tint(p.color, 0.2)}"` : '';
+    return `<li class="${cls}${p ? '' : ' sys'}"${style}>${p ? avatarHTML(p.avatar, p.color, 'xs') : ''}<span class="lg-body">${body}</span></li>`;
+  }
   function renderSideLog() {
     const g = G(), ul = $('side-log-list');
     if (!ul) return;
-    setHTML(ul, g.log.slice().reverse().map(l => `<li${l.seat !== null && g.players[l.seat] ? ` style="--pc:${g.players[l.seat].color}"` : ''}>${esc(l.text)}</li>`).join(''));
+    setHTML(ul, g.log.slice().reverse().map(l => logLine(l, g)).join(''));
   }
   // build-cost cheat sheet (shown beside the board on wide screens)
   function paintCosts() {
@@ -397,16 +439,46 @@
     const r = st.room, host = r.hostId === pid;
     $('room-code').textContent = r.code;
     $('qr').src = `/qr/${r.code}.svg`;
-    $('seat-list').innerHTML = r.seats.map((s, i) => `<li><span class="swatch" style="background:${s.color}"></span><span class="sname">${esc(s.name)}${s.id === pid ? ' (you)' : ''}${s.id === r.hostId ? ' 👑' : ''}</span>` +
+    $('seat-list').innerHTML = r.seats.map((s, i) => `<li style="--pc:${s.color}">${avatarHTML(s.avatar, s.color, 'sm')}<span class="sname">${esc(s.name)}${s.id === pid ? ' (you)' : ''}${s.id === r.hostId ? ' 👑' : ''}</span>` +
       `${s.bot ? '<span class="pill">bot</span>' : s.connected ? '' : '<span class="pill warn">offline</span>'}` +
       `${(host && s.id !== r.hostId) || (!host && s.id === pid) ? `<button class="x" data-seat="${i}" aria-label="Remove">✕</button>` : ''}</li>`).join('') +
       Array.from({ length: 4 - r.seats.length }, () => '<li class="empty">Open seat</li>').join('');
     $('seat-list').querySelectorAll('button.x').forEach(b => { b.onclick = () => socket.emit('removeSeat', { seat: Number(b.dataset.seat) }); });
     $('host-tools').classList.toggle('hidden', !host);
+    renderBuddyPicker(r);
     $('btn-bot').disabled = r.seats.length >= 4;
     $('btn-start').disabled = r.seats.length < 3;
     $('lobby-note').textContent = host ? (r.seats.length < 3 ? 'You need 3 or 4 players. Invite family or add a bot.' : 'Ready when you are.') : 'Waiting for the host to start.';
   }
+
+  function renderBuddyPicker(r) {
+    const mineSeat = r.seats.find(s => s.id === pid);
+    const card = $('buddy');
+    if (!card) return;
+    card.classList.toggle('hidden', !mineSeat);
+    if (!mineSeat) return;
+    const cur = { avatar: mineSeat.avatar, color: mineSeat.color };
+    $('avatar-preview').innerHTML = esc(cur.avatar);
+    $('avatar-preview').style.background = cur.color;
+    setHTML($('emoji-picker'), AVATARS.map(e => `<button type="button" class="${e === cur.avatar ? 'sel' : ''}" data-e="${e}" aria-label="buddy ${e}" aria-pressed="${e === cur.avatar}">${e}</button>`).join(''));
+    setHTML($('color-picker'), SEAT_COLORS.map(([c, name]) => {
+      const owner = r.seats.find(s => s.color === c);
+      const taken = owner && owner.id !== pid;
+      return `<button type="button" class="${c === cur.color ? 'sel' : ''}${taken ? ' taken' : ''}" data-c="${c}" style="background:${c}"${taken ? ' disabled' : ''} aria-label="${name}${taken ? ' (taken)' : ''}">${taken ? avatarHTML(owner.avatar, c, 'xs') : ''}</button>`;
+    }).join(''));
+  }
+  function chooseBuddy(next) {
+    if (next.avatar) buddy.avatar = next.avatar;
+    if (next.color) buddy.color = next.color;
+    saveBuddy();
+    socket.emit('setAvatar', { avatar: buddy.avatar, color: buddy.color || undefined });
+  }
+  $('emoji-picker').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) chooseBuddy({ avatar: b.dataset.e }); });
+  $('color-picker').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) chooseBuddy({ color: b.dataset.c }); });
+  $('avatar-preview').addEventListener('click', () => {
+    const r = st.room, free = r ? SEAT_COLORS.filter(([c]) => !r.seats.some(s => s.color === c && s.id !== pid)) : SEAT_COLORS;
+    chooseBuddy({ avatar: pickOne(AVATARS), color: pickOne(free)[0] });
+  });
 
   // ---------- helpers ----------
   const G = () => st.game;
@@ -516,23 +588,38 @@
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="8 7" opacity="${ghost ? .2 : .4}"/></g>`;
   }
   function renderSea() {
-    const el = $('board-fx');
-    if (!el || el._drawn) return;
-    el._drawn = true;
-    let out = '<defs><radialGradient id="sea" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#3a9cc0"/><stop offset="1" stop-color="#1d5f80"/></radialGradient></defs>';
-    out += '<rect x="-900" y="-900" width="1800" height="1800" fill="url(#sea)"/>';
+    const el = $('board-fx'), wrap = $('board-wrap');
+    if (!el || !wrap) return;
+    // The sea is one flat color, identical to the page, so there is no edge or
+    // seam at any zoom or pan. Waves are scattered over every part of the ocean
+    // the board can reach (computed from this screen's size) and redrawn only if
+    // a resize or rotation makes more ocean reachable.
+    const r = wrap.getBoundingClientRect();
+    const rw = Math.max(200, Math.round(r.width)), rh = Math.max(200, Math.round(r.height));
+    // The board area changes height a little (hint bars, banners), and that changes how much
+    // water a zoomed-out view shows, so cover a fifth less and a third more than right now.
+    const need = { x0: 0, x1: 0, y0: 0, y1: 0 };
+    for (const f of [0.8, 1, 1.35]) {
+      const b = WAVE.reachableBounds(rw, Math.max(200, Math.round(rh * f)));
+      need.x0 = Math.min(need.x0, b.x0); need.x1 = Math.max(need.x1, b.x1);
+      need.y0 = Math.min(need.y0, b.y0); need.y1 = Math.max(need.y1, b.y1);
+    }
+    const have = el._bounds;
+    const portKey = JSON.stringify((G().board.ports || []).map(p => p.v));
+    if (have && el._portKey === portKey && have.x1 >= need.x1 - 1 && have.y1 >= need.y1 - 1) return;
+    el._bounds = need; el._portKey = portKey;
+    let out = '<defs><g id="wv">' + A.wave() + '</g></defs>';
     out += `<polygon points="${islandOutline(5.35)}" fill="#5eb0c9" opacity=".4"/>`;
     // Identical 3-crest symbols, all upright and curling right. Placement is
     // computed from each motif's swept bounding box (stroke, wobble, and the
-    // 12% / -10% bob) so no two waves can overlap, with a 15% motif-height
-    // gap, and so they stay in the water clear of the viewBox edge, sand,
-    // ports, piers, tokens, and the robber. Fewer waves are used if 12
-    // cannot fit at this size.
-    const spots = WAVE.placeWaves(st.geo, G().board.ports);
-    for (const s of spots) {
-      const cls = s.cls ? ' ' + s.cls : '';
-      out += `<g transform="translate(${s.x},${s.y})" pointer-events="none"><g class="wave${cls}">${A.wave()}</g></g>`;
-    }
+    // bob) so no two waves overlap, with a gap of at least 15% of the motif
+    // height, and so they stay off the sand, ports, piers, tokens, and the
+    // robber. The three bob groups move every wave in them by the same few
+    // units, so the whole ocean costs three animations, not hundreds.
+    const spots = WAVE.placeOcean(st.geo, G().board.ports, need);
+    const groups = { '': '', w2: '', w3: '' };
+    for (const s of spots) groups[s.cls] += `<use class="wave" href="#wv" transform="translate(${s.x},${s.y})"/>`;
+    for (const cls of ['', 'w2', 'w3']) out += `<g class="bob${cls ? ' ' + cls : ''}" pointer-events="none">${groups[cls]}</g>`;
     el.innerHTML = out;
   }
   function hexesAtVertex(v) {
@@ -684,6 +771,12 @@
   $('z-in').onclick = () => centerZoom(1.35);
   $('z-out').onclick = () => centerZoom(1 / 1.35);
   $('z-fit').onclick = () => { fitBoard(); applyVB(); };
+  // The ocean is sized to what this screen can reach, so redraw if the board area ever
+  // grows past that (rotation, a hint bar closing, a window resize).
+  let seaTimer = null;
+  const reSea = () => { clearTimeout(seaTimer); seaTimer = setTimeout(() => { if (G() && st.geo) renderSea(); }, 150); };
+  window.addEventListener('resize', reSea);
+  if (window.ResizeObserver) new ResizeObserver(reSea).observe($('board-wrap'));
 
   // ---------- board taps ----------
   function tapBoard(kind, id) {
@@ -761,8 +854,8 @@
       const seat = st.room.seats[i] || {};
       const cur = i === g.current && g.phase !== 'over';
       const away = !seat.bot && !seat.connected;
-      return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="--pc:${p.color}">` +
-        `<span class="pname">${esc(p.name)}${p.bot ? ' 🤖' : ''}${away ? ' 📵' : ''}${seat.auto && !p.bot ? ' 🤖' : ''}</span>` +
+      return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="--pc:${p.color};--pt:${tint(p.color, 0.22)}">` +
+        `<span class="prow">${avatarHTML(p.avatar, p.color, 'xs')}<span class="pname">${esc(p.bot ? p.name.replace(/^Bot /, '') : p.name)}${away ? ' 📵' : ''}${seat.auto && !p.bot ? ' 🤖' : ''}</span></span>` +
         `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}</span>` +
         `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}</span>${gainBadge(i)}</button>`;
     }).join(''))) return;
@@ -1115,7 +1208,7 @@
         break;
       }
       case 'log':
-        h = `${close}<h3>Game log</h3><ul class="log">${g.log.slice().reverse().map(l => `<li${l.seat !== null && g.players[l.seat] ? ` style="--pc:${g.players[l.seat].color}"` : ''}>${esc(l.text)}</li>`).join('')}</ul>`;
+        h = `${close}<h3>Game log</h3><ul class="log">${g.log.slice().reverse().map(l => logLine(l, g)).join('')}</ul>`;
         break;
       case 'build': {
         const L = g.legal || {};

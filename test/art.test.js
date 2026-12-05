@@ -87,7 +87,7 @@ test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', ()
   assert.ok(!/scale\s*\(\s*-/.test(sea) && !sea.includes('scale(-'), 'no mirroring');
   const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
   assert.ok(css.includes('waveBob'), 'waves bob in a short loop');
-  assert.ok(css.includes('@keyframes waveBob') && css.includes('translate(12%, -10%)'), 'bob is hex-relative and follows the curl, to the right');
+  assert.ok(css.includes('@keyframes waveBob') && css.includes('translate(17.55px, -6.59px)'), 'bob is 12% / -10% of the motif in board units, to the right');
   const reduce = css.split('@media (prefers-reduced-motion: reduce)')[1] || '';
-  assert.ok(reduce.includes('.wave') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
+  assert.ok(reduce.includes('.bob') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
 });
