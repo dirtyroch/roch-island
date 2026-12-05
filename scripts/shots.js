@@ -60,15 +60,48 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     await shot('05-game-roll');
     await sleep(3200);
     await shot('06-game');
+    if (room.game.trade) { room.game.trade = null; srv.refresh(code); await sleep(150); }
+    await page.keyboard.press('Escape'); await sleep(150);
     if (await page.$('#a-trade')) {               // (a rolled 7 starts the robber flow instead, so there is no trade button)
       await tap('#a-trade'); await page.waitForSelector('#sheet:not(.hidden)'); await sleep(300);
       await shot('07-trade');
       await page.keyboard.press('Escape'); await sleep(250);
       if (!(await page.$('#sheet.hidden'))) problems.push(tag + ': Escape did not close the trade sheet');
     } else await shot('07-robber-or-discard');
-    await tap('#btn-snd'); await page.waitForSelector('#sw-sfx'); await sleep(300);
+    if (room.game.trade) { room.game.trade = null; srv.refresh(code); await sleep(150); }
+    await page.keyboard.press('Escape'); await sleep(150);
+    await tap('#btn-snd'); await page.waitForSelector('#sw-sfx', { timeout: 8000 }); await sleep(300);
     await shot('08-settings');
     await page.keyboard.press('Escape'); await sleep(250);
+    // Incoming trade offer modal (a bot-style offer to the host) and the offerer's waiting card
+    const savedTrade = room.game.trade;
+    room.game.players[0].hand.ore = Math.max(1, room.game.players[0].hand.ore || 0);
+    room.game.players[1].hand.wheat = Math.max(1, room.game.players[1].hand.wheat || 0);
+    room.game.trade = { id: 9001, from: 1, give: { wood: 0, brick: 0, sheep: 0, wheat: 1, ore: 0 }, want: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 1 }, responses: {} };
+    room.game.step = 'main'; room.game.phase = 'main'; room.game.pending = null;
+    srv.refresh(code);
+    await page.waitForSelector('#trade-modal:not(.hidden)', { timeout: 5000 });
+    await sleep(350);
+    await shot('14-trade-offer');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#trade-chip:not(.hidden)', { timeout: 3000 });
+    if (room.game.trade && room.game.trade.responses[0]) problems.push(tag + ': Esc declined the offer instead of hiding it');
+    if (!(await page.$('#trade-modal.hidden'))) problems.push(tag + ': Esc did not dismiss the trade modal to a chip');
+    await tap('#trade-chip');
+    await page.waitForSelector('#trade-modal:not(.hidden)');
+    await sleep(200);
+    room.game.trade = { id: 9002, from: 0, give: { wood: 0, brick: 0, sheep: 0, wheat: 1, ore: 0 }, want: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 1 }, responses: { 1: 'accept', 2: 'decline' } };
+    const savedAuto = room.seats.map(s => s.auto);
+    room.seats.forEach(s => { if (s.bot) s.auto = false; });
+    srv.refresh(code);
+    await page.waitForSelector('#trade-modal:not(.hidden)');
+    await page.waitForSelector('[data-with="1"]');
+    await sleep(350);
+    await shot('15-trade-waiting');
+    room.seats.forEach((s, i) => { s.auto = savedAuto[i]; });
+    room.game.trade = savedTrade;
+    srv.refresh(code);
+    await sleep(200);
     // empty-deck badge + Build sheet "Deck empty" state
     room.game.devDeck = [];
     room.game.current = 0; room.game.step = 'main'; room.game.phase = 'main'; room.game.pending = null; room.game.winner = null;

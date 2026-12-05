@@ -45,19 +45,29 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) audio.suspend(); else audio.resume(); });
   document.querySelectorAll('.snd-ui').forEach(b => { b.onclick = () => openSheet('settings'); });
 
-  // ---------- keyboard (desktop): Esc closes, Space/Enter rolls or ends your turn, arrows flip How to play ----------
+  // ---------- keyboard (desktop): Esc closes (trade modal dismisses to a chip, it does not decline), Enter accepts an open offer, Space/Enter rolls or ends your turn, arrows flip How to play ----------
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const howtoOpen = !$('howto').classList.contains('hidden');
     if (e.key === 'Escape') {
-      if (howtoOpen) closeHowto(); else if (st.sheet && st.sheet !== 'discard') closeSheet(); else if (!$('confirm').classList.contains('hidden')) $('confirm-no').click();
+      if (howtoOpen) closeHowto();
+      else if (isTradeModalOpen()) dismissTradeModal();
+      else if (st.sheet && st.sheet !== 'discard') closeSheet();
+      else if (!$('confirm').classList.contains('hidden')) $('confirm-no').click();
       return;
     }
     if (howtoOpen) {
       if (e.key === 'ArrowRight') { e.preventDefault(); hwGo(Math.min(window.HOWTO.count - 1, hwIdx + 1)); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); hwGo(Math.max(0, hwIdx - 1)); }
+      return;
+    }
+    if (isTradeModalOpen()) {
+      if (e.key === 'Enter' && tag !== 'BUTTON' && !e.repeat) {
+        const yes = $('tb-yes');
+        if (yes && !yes.disabled) { e.preventDefault(); yes.click(); }
+      }
       return;
     }
     if ((e.key === 'Enter' || e.key === ' ') && tag !== 'BUTTON' && !e.repeat && !st.sheet && G() && !$('game').classList.contains('hidden')) {
@@ -779,7 +789,12 @@
     const who = (seat) => g.players[seat].name;
     const t = g.trade;
     if (g.step === 'discard' && g.discardNeed && g.discardNeed[m.seat]) return `Seven! You hold more than 7 cards, so pick ${g.discardNeed[m.seat]} to give back.`;
-    if (t && t.from !== m.seat && g.step === 'main' && t.responses[m.seat] === undefined) return `${who(t.from)} offered you a trade. Accept or decline below.`;
+    if (t && t.from !== m.seat && g.step === 'main' && t.responses[m.seat] === undefined) {
+      return st.tradeModal === 'dismissed'
+        ? `${who(t.from)} offered you a trade. Tap Offer waiting to accept or decline.`
+        : `${who(t.from)} offered you a trade. Accept or decline below.`;
+    }
+    if (t && t.from === m.seat && g.step === 'main') return 'Waiting for answers. Trade with someone who accepted, or cancel the offer.';
     if (!myTurn()) {
       if (g.step === 'discard') return 'Seven! Waiting for players with more than 7 cards to discard.';
       if (g.phase === 'setup') return `${who(g.current)} is placing a starting settlement and road. Your turn comes soon.`;
@@ -885,28 +900,140 @@
   }
   $('btn-log').onclick = () => openSheet('log');
 
+  function bundlePills(b, hand) {
+    return RES.filter(r => b[r]).map(r => {
+      const short = hand && hand[r] < b[r];
+      const have = hand ? ` · you have ${hand[r]}` : '';
+      return `<span class="tm-pill${short ? ' short' : ''}">${A.mark(r, 32)}<span class="tm-pill-n">${b[r]}</span><small>${A.RES_NAME[r]}${have}</small></span>`;
+    }).join('');
+  }
+  function isTradeModalOpen() {
+    const el = $('trade-modal');
+    return !!(el && !el.classList.contains('hidden'));
+  }
+  function dismissTradeModal() {
+    if (!isTradeModalOpen()) return;
+    st.tradeModal = 'dismissed';
+    renderTradeModal();
+  }
+  function showTradeModal() {
+    st.tradeModal = 'open';
+    st.tradeModalAt = Date.now();
+    renderTradeModal();
+  }
+  function hideTradeUI() {
+    ['trade-modal', 'trade-modal-bg', 'trade-chip'].forEach(id => { const e = $(id); if (e) e.classList.add('hidden'); });
+    const modal = $('trade-modal');
+    if (modal) { modal.classList.remove('pop', 'remind'); delete modal.dataset.tid; delete modal.dataset.kind; }
+    if (st.tradeRemindTimer) { clearTimeout(st.tradeRemindTimer); st.tradeRemindTimer = null; }
+  }
+  function armTradeRemind() {
+    if (st.tradeRemindTimer) clearTimeout(st.tradeRemindTimer);
+    st.tradeRemindTimer = setTimeout(() => {
+      const modal = $('trade-modal');
+      if (!isTradeModalOpen() || st.tradeModal !== 'open') return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      modal.classList.add('remind');
+    }, 8000);
+  }
   function renderTradeBanner() {
-    const g = G(), el = $('trade-banner'), t = g.trade;
-    if (!t || g.step !== 'main' || !me()) { el.classList.add('hidden'); return; }
-    el.classList.remove('hidden');
-    const mine = t.from === me().seat;
-    if (mine) {
+    const el = $('trade-banner');
+    if (el) el.classList.add('hidden');
+    renderTradeModal();
+  }
+  function renderTradeModal() {
+    const g = G(), t = g && g.trade, m = me();
+    const bg = $('trade-modal-bg'), modal = $('trade-modal'), chip = $('trade-chip'), card = $('tm-card');
+    if (!bg || !modal || !chip || !card) return;
+    if (!t || !m || g.step !== 'main') {
+      hideTradeUI();
+      st.tradeModal = null;
+      st.tradeModalId = null;
+      return;
+    }
+    const offerer = t.from === m.seat;
+    const resp = t.responses[m.seat];
+    // Already declined: not involved anymore, only the log line remains.
+    if (!offerer && resp === 'decline') { hideTradeUI(); return; }
+
+    if (st.tradeModalId !== t.id) {
+      st.tradeModalId = t.id;
+      st.tradeModal = 'open';
+      st.tradeModalAt = Date.now();
+    }
+    if (!st.tradeModal) st.tradeModal = 'open';
+
+    const who = g.players[t.from] ? g.players[t.from].name : 'Someone';
+    if (st.tradeModal === 'dismissed') {
+      modal.classList.add('hidden');
+      bg.classList.add('hidden');
+      modal.classList.remove('pop', 'remind');
+      chip.classList.remove('hidden');
+      chip.textContent = offerer ? 'Waiting for answers' : (resp === 'accept' ? 'You accepted — waiting' : 'Offer waiting');
+      chip.onclick = () => showTradeModal();
+      return;
+    }
+
+    chip.classList.add('hidden');
+    bg.classList.remove('hidden');
+    modal.classList.remove('hidden');
+    bg.onclick = () => dismissTradeModal();
+
+    let html, kind;
+    if (offerer) {
+      kind = 'wait';
       const rows = g.players.filter(p => p.seat !== t.from).map(p => {
         const r = t.responses[p.seat];
-        return `<span class="resp">${esc(p.name)} ${r === 'accept' ? `<button class="primary small" data-with="${p.seat}">Trade ✓</button>` : r === 'decline' ? '❌' : '⏳'}</span>`;
+        const status = r === 'accept'
+          ? `<button class="primary" data-with="${p.seat}">Trade with ${esc(p.name)}</button>`
+          : r === 'decline' ? '<span class="no">Declined</span>' : '<span class="wait">Waiting…</span>';
+        return `<li style="--pc:${p.color}"><span>${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>${status}</li>`;
       }).join('');
-      if (!setHTML(el, injectMarks(`<div>You give ${bundleText(t.give)} for ${bundleText(t.want)}</div><div class="resps">${rows}<button class="small" id="tb-cancel">Cancel</button></div>`))) return;
-      el.querySelectorAll('[data-with]').forEach(b => { b.onclick = () => act({ type: 'confirmTrade', with: Number(b.dataset.with) }); });
-      $('tb-cancel').onclick = () => act({ type: 'cancelTrade' });
+      html = `<h2 id="tm-title">Waiting for answers</h2>` +
+        `<div class="tm-row"><div class="tm-lab">You offer</div><div class="tm-pills">${bundlePills(t.give)}</div></div>` +
+        `<div class="tm-row"><div class="tm-lab">You want</div><div class="tm-pills">${bundlePills(t.want)}</div></div>` +
+        `<ul class="tm-people">${rows}</ul>` +
+        `<button type="button" class="tm-cancel" id="tb-cancel">Cancel offer</button>` +
+        `<button type="button" class="tm-later" id="tm-later">Look at the board</button>` +
+        `<p class="tm-keys">Esc hides this · it does not cancel the offer</p>`;
+    } else if (resp === 'accept') {
+      kind = 'accepted';
+      html = `<h2 id="tm-title">You accepted</h2>` +
+        `<p style="text-align:center;font-weight:700">Waiting for ${esc(who)} to confirm the trade.</p>` +
+        `<div class="tm-row"><div class="tm-lab">They give you</div><div class="tm-pills">${bundlePills(t.give)}</div></div>` +
+        `<div class="tm-row"><div class="tm-lab">They want</div><div class="tm-pills">${bundlePills(t.want, m.hand)}</div></div>` +
+        `<button type="button" class="big" id="tb-undo">Take it back</button>` +
+        `<button type="button" class="tm-later" id="tm-later">Look at the board</button>`;
     } else {
-      const r = t.responses[me().seat];
-      const can = RES.every(x => me().hand[x] >= t.want[x]);
-      if (!setHTML(el, injectMarks(`<div><b>${pname(t.from)}</b> gives ${bundleText(t.give)} for your ${bundleText(t.want)}</div>` +
-        (r ? `<div class="resps">${r === 'accept' ? 'You accepted. Waiting on them…' : 'You declined.'}${r === 'accept' ? ' <button class="small" id="tb-no">Take it back</button>' : ''}</div>`
-          : `<div class="resps"><button class="primary small" id="tb-yes"${can ? '' : ' disabled'}>Accept</button><button class="small" id="tb-no">Decline</button>${can ? '' : ' <i>You don’t have the cards.</i>'}</div>`)))) return;
-      const y = $('tb-yes'), n = $('tb-no');
+      kind = 'offer';
+      const can = RES.every(x => m.hand[x] >= t.want[x]);
+      const color = g.players[t.from] ? g.players[t.from].color : '#888';
+      html = `<h2 id="tm-title"><span class="tm-who" style="--pc:${color}"></span>${esc(who)} offered a trade</h2>` +
+        `<div class="tm-row"><div class="tm-lab">They give you</div><div class="tm-pills">${bundlePills(t.give)}</div></div>` +
+        `<div class="tm-row"><div class="tm-lab">They want</div><div class="tm-pills">${bundlePills(t.want, m.hand)}</div></div>` +
+        `<p class="tm-can ${can ? 'ok' : 'no'}">${can ? 'You have the cards.' : 'You don’t have the cards they want.'}</p>` +
+        `<div class="tm-actions"><button type="button" class="big primary" id="tb-yes"${can ? '' : ' disabled'}>Accept</button><button type="button" class="big" id="tb-no">Decline</button></div>` +
+        `<button type="button" class="tm-later" id="tm-later">Not now</button>` +
+        `<p class="tm-keys">Enter accepts · Esc hides this until you decide (it does not decline)</p>`;
+    }
+
+    const fresh = modal.dataset.tid !== String(t.id) || modal.dataset.kind !== kind;
+    if (setHTML(card, html) || fresh) {
+      const y = $('tb-yes'), n = $('tb-no'), c = $('tb-cancel'), u = $('tb-undo'), later = $('tm-later');
       if (y) y.onclick = () => act({ type: 'respondTrade', id: t.id, accept: true });
       if (n) n.onclick = () => act({ type: 'respondTrade', id: t.id, accept: false });
+      if (u) u.onclick = () => act({ type: 'respondTrade', id: t.id, accept: false });
+      if (c) c.onclick = () => act({ type: 'cancelTrade' });
+      if (later) later.onclick = () => dismissTradeModal();
+      card.querySelectorAll('[data-with]').forEach(b => { b.onclick = () => act({ type: 'confirmTrade', with: Number(b.dataset.with) }); });
+    }
+    if (fresh) {
+      modal.dataset.tid = String(t.id);
+      modal.dataset.kind = kind;
+      modal.classList.remove('pop', 'remind');
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduce) { void modal.offsetWidth; modal.classList.add('pop'); }
+      armTradeRemind();
     }
   }
 

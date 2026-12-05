@@ -255,7 +255,7 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 @keyframes herdPace { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(7px, 3px); } }
 @keyframes step { 0%, 100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .wave, .villager, .villager .tool, .villager .leg { animation: none !important; }
+  .wave, .villager, .villager .tool, .villager .leg, .trade-modal.pop, .trade-modal.remind { animation: none !important; }
 }
 @keyframes plusup { 0% { transform: translateY(8px) scale(.6); opacity: 0; } 8% { transform: none; opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
 .tile.hit polygon { stroke: #fff; stroke-width: 11; animation: glow 1.4s ease 2; }
@@ -358,4 +358,41 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
   .hit-v:hover .v-dot { r: 22px; }
   .hit-e:hover .e-glow { stroke-width: 16; }
   .pchip:hover { filter: brightness(1.04); }
+}
+
+/* Incoming trade offer / waiting-for-answers card, centered over the board */
+.trade-modal-bg { position: fixed; inset: 0; background: rgba(8, 24, 36, .58); z-index: 30; }
+.trade-modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 31; width: min(440px, calc(100vw - 28px)); max-height: calc(100dvh - 24px); overflow-y: auto; background: var(--cream); color: var(--ink); border-radius: 22px; padding: 20px 18px 16px; box-shadow: 0 24px 70px rgba(0,0,0,.45); border: 3px solid #1b1b1b; }
+.trade-modal.pop { animation: tradePop .38s ease; }
+.trade-modal.remind { animation: tradeRemind .75s ease-in-out 3; }
+@keyframes tradePop { 0% { transform: translate(-50%, -46%) scale(.88); opacity: 0; } 70% { transform: translate(-50%, -50%) scale(1.03); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@keyframes tradeRemind { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 40% { transform: translate(-50%, -50%) scale(1.035); } 70% { transform: translate(-50%, -50%) scale(.99); } }
+#tm-card h2 { margin: 0 0 14px; font-size: 1.45rem; line-height: 1.25; text-align: center; }
+.tm-who { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--pc, #888); box-shadow: 0 0 0 2px #1b1b1b; margin-right: 6px; vertical-align: middle; }
+.tm-row { margin: 10px 0; }
+.tm-lab { font-weight: 800; font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; color: #5a6a74; margin-bottom: 6px; }
+.tm-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.tm-pill { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 8px 10px 6px; min-width: 72px; box-shadow: 0 2px 0 rgba(0,0,0,.14); }
+.tm-pill-n { font-weight: 800; font-size: 1.15rem; line-height: 1; }
+.tm-pill small { font-size: .72rem; font-weight: 700; color: #5a6a74; text-align: center; }
+.tm-pill.short { outline: 3px solid var(--accent); }
+.tm-can { margin: 12px 0; padding: 10px 12px; border-radius: 12px; font-weight: 800; text-align: center; }
+.tm-can.ok { background: #e5f7ea; color: #1d6b35; }
+.tm-can.no { background: #fde8e6; color: #9a1f18; }
+.tm-actions { display: flex; gap: 10px; margin-top: 8px; }
+.tm-actions .big { flex: 1; margin: 0; min-height: 64px; font-size: 1.2rem; }
+.tm-people { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tm-people li { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border-radius: 14px; padding: 8px 10px; min-height: 56px; font-weight: 800; border-left: 7px solid var(--pc, #888); }
+.tm-people .wait { color: #7a5b12; }
+.tm-people .no { color: #8a2a24; }
+.tm-people .yes { color: #1d6b35; }
+.tm-people button.primary { min-height: 48px; }
+.tm-later, .tm-cancel { display: block; width: 100%; margin-top: 8px; background: #eef2f4; box-shadow: none; }
+.tm-keys { display: none; margin: 10px 0 0; text-align: center; font-size: .82rem; font-weight: 700; color: #5a6a74; }
+@media (min-width: 700px) and (min-height: 800px) { .tm-keys { display: block; } }
+.trade-chip { position: fixed; left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); z-index: 18; min-height: 48px; padding: 0 18px; background: #fff0b8; color: var(--ink); border: 3px solid #1b1b1b; border-radius: 999px; font-weight: 800; box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+@media (min-width: 900px) and (min-height: 540px) {
+  .trade-chip { top: 18px; }
+  .trade-modal { width: min(480px, 92vw); padding: 26px 26px 20px; }
+  #tm-card h2 { font-size: 1.65rem; }
 }
