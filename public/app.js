@@ -528,17 +528,17 @@
     // including during the 12% / -10% bob of the larger motif.
     const spots = [
       [400, -380, ''],
-      [360, -420, 'w2'],
+      [370, -420, 'w2'],
       [420, -300, 'w3'],
       [-400, -380, 'w2'],
       [-360, -420, ''],
-      [-420, -300, 'w3'],
+      [-430, -350, 'w3'],
       [400, 380, ''],
-      [360, 420, 'w3'],
+      [370, 420, 'w3'],
       [420, 300, 'w2'],
       [-400, 380, 'w3'],
       [-360, 420, ''],
-      [-420, 300, 'w2']
+      [-430, 350, 'w2']
     ];
     for (const [x, y, cls] of spots) {
       out += `<g transform="translate(${x},${y})" pointer-events="none"><g class="wave${cls ? ' ' + cls : ''}">${A.wave()}</g></g>`;
