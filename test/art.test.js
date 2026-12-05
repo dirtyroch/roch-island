@@ -58,23 +58,27 @@ test('villagers are tiny SVG figures with job classes, cap-friendly', () => {
   }
 });
 
-test('cartoon waves are pointy crests with foam tips, not ring polygons', () => {
+test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', () => {
   const ART = loadArt();
-  for (const kind of [0, 1, 2, 3]) {
-    const w = ART.wave(kind);
-    assert.match(w, /class="wave-art"/);
-    assert.ok(w.includes('pointer-events="none"'));
-    assert.ok(w.includes('#f7fcff'), 'foam tip');
-    assert.ok(w.includes('#2f86aa'), 'blue body');
-    assert.ok(w.includes('#1b1b1b'), 'bold outline');
-    assert.ok(!w.includes('<polygon'), 'crests are paths, not ring polygons');
-  }
+  const w = ART.wave();
+  assert.equal(ART.wave(0), w);
+  assert.equal(ART.wave(1), w);
+  assert.equal(ART.wave(2), w);
+  assert.match(w, /class="wave-art"/);
+  assert.ok(w.includes('pointer-events="none"'));
+  assert.ok(w.includes('#f7fcff') && w.includes('#2f86aa') && w.includes('#1b1b1b'));
+  assert.ok(!w.includes('<polygon'), 'crests are paths, not ring polygons');
+  const foam = w.match(/fill="#f7fcff"[^>]*d="([^"]+)"/);
+  assert.ok(foam, 'foam tips');
+  assert.equal((foam[1].match(/M/g) || []).length, 3, 'exactly 3 pointy crests');
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-  assert.ok(!app.includes('waveRing'), 'app.js no longer draws concentric wave rings');
-  assert.ok(app.includes('A.wave('), 'board sea uses ART.wave');
+  const sea = app.slice(app.indexOf('function renderSea'), app.indexOf('function hexesAtVertex'));
+  assert.ok(sea.includes('A.wave()'), 'board sea uses the shared wave');
+  assert.ok(!sea.includes('waveRing') && !sea.includes('rotate(') && !sea.includes('scale('), 'no rings, rotation, or size changes');
+  assert.ok(!/scale\s*\(\s*-/.test(sea) && !sea.includes('scale(-'), 'no mirroring');
   const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
   assert.ok(css.includes('waveBob'), 'waves bob in a short loop');
-  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'), 'reduced-motion rule remains');
+  assert.ok(css.includes('@keyframes waveBob') && css.includes('translate(8px, -3px)'), 'bob follows the curl, to the right');
   const reduce = css.split('@media (prefers-reduced-motion: reduce)')[1] || '';
   assert.ok(reduce.includes('.wave') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
 });

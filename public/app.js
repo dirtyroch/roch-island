@@ -496,28 +496,25 @@
     let out = '<defs><radialGradient id="sea" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#3a9cc0"/><stop offset="1" stop-color="#1d5f80"/></radialGradient></defs>';
     out += '<rect x="-900" y="-900" width="1800" height="1800" fill="url(#sea)"/>';
     out += `<polygon points="${islandOutline(5.35)}" fill="#5eb0c9" opacity=".4"/>`;
-    // Scattered cartoon crests in the water. Kept off ports (mid-sides of the
-    // hex, around 30+60k deg) and off the sand (island radius ~505).
+    // Identical 3-crest symbols, all upright and curling right. Placed in the
+    // visible water only (viewBox -540,-500,1080,1000; sand hex ~505 / flats
+    // ~437; ports on the mid-sides) with margin so none clip at the edge.
     const spots = [
-      [40, 545, 1.00, 8, 0, ''],
-      [55, 640, 0.72, -10, 2, 'w2'],
-      [130, 550, 0.95, -6, 1, 'w3'],
-      [148, 655, 0.70, 12, 0, ''],
-      [220, 548, 1.05, 4, 0, 'w2'],
-      [238, 645, 0.68, -8, 2, 'w3'],
-      [310, 552, 0.92, -12, 1, ''],
-      [328, 650, 0.70, 10, 0, 'w2'],
-      [255, 488, 0.58, 6, 2, 'w3'],
-      [285, 490, 0.55, -8, 2, ''],
-      [75, 485, 0.56, 5, 1, 'w2'],
-      [105, 488, 0.54, -4, 2, 'w3']
+      [410, -385, ''],
+      [460, -330, 'w2'],
+      [220, -465, 'w3'],
+      [-410, -385, 'w2'],
+      [-460, -330, ''],
+      [-220, -465, 'w3'],
+      [410, 385, ''],
+      [460, 330, 'w3'],
+      [220, 465, 'w2'],
+      [-410, 385, 'w3'],
+      [-460, 330, ''],
+      [-220, 465, 'w2']
     ];
-    for (const [deg, r, scale, tilt, kind, cls] of spots) {
-      const a = deg * Math.PI / 180;
-      const x = (Math.cos(a) * r).toFixed(1);
-      const y = (Math.sin(a) * r).toFixed(1);
-      const rot = (deg + 90 + tilt).toFixed(1);
-      out += `<g transform="translate(${x},${y}) rotate(${rot}) scale(${scale})" pointer-events="none"><g class="wave${cls ? ' ' + cls : ''}">${A.wave(kind)}</g></g>`;
+    for (const [x, y, cls] of spots) {
+      out += `<g transform="translate(${x},${y})" pointer-events="none"><g class="wave${cls ? ' ' + cls : ''}">${A.wave()}</g></g>`;
     }
     el.innerHTML = out;
   }
