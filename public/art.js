@@ -131,5 +131,24 @@
       `<line class="leg l1" x1="0" y1="3" x2="-3.8" y2="11" stroke="#1b1b1b" stroke-width="1.4" stroke-linecap="round"/>` +
       `<line class="leg l2" x1="0" y1="3" x2="3.8" y2="11" stroke="#1b1b1b" stroke-width="1.4" stroke-linecap="round"/></g>`;
   }
-  window.ART = { icon, mark, markGroup, villager, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
+  // Flat 2D cartoon crests: a short pointy zigzag with a curled foam tip.
+  // kind 0 = three crests + curl, 1 = two bigger crests, 2 = tight four-point row.
+  function wave(kind) {
+    const k = ((Number(kind) % 3) + 3) % 3;
+    const bo = 'fill="#2f86aa" stroke="#1b1b1b" stroke-width="2.8" stroke-linejoin="miter" stroke-miterlimit="3.4" stroke-linecap="round"';
+    const fo = 'fill="#f7fcff"';
+    let body, foam;
+    if (k === 0) {
+      body = 'M-48,12 L-32,-14 L-18,9 L-4,-18 L12,9 L26,-12 C33,-24 50,-18 38,-4 C34,2 42,12 50,12 L50,18 L-48,18 Z';
+      foam = 'M-39.5,0 L-32,-14 L-24.5,0 Z M-12.5,-2 L-4,-18 L4.5,-2 Z M18.5,0 L26,-12 C31,-20 43,-14 34,-4 L28,2 Z';
+    } else if (k === 1) {
+      body = 'M-42,12 L-22,-18 L-8,7 L10,-20 C18,-32 38,-20 26,-6 C20,2 30,12 42,12 L42,18 L-42,18 Z';
+      foam = 'M-31,-2 L-22,-18 L-13,-2 Z M1,-2 L10,-20 C16,-28 30,-20 22,-8 L14,0 Z';
+    } else {
+      body = 'M-50,10 L-38,-10 L-28,8 L-16,-13 L-6,8 L6,-10 L16,8 L28,-14 C34,-22 46,-14 36,-4 C32,2 40,10 50,10 L50,16 L-50,16 Z';
+      foam = 'M-44,0 L-38,-10 L-32,0 Z M-22,-1 L-16,-13 L-10,-1 Z M0,0 L6,-10 L12,0 Z M22,0 L28,-14 C32,-20 42,-14 34,-4 L30,2 Z';
+    }
+    return `<g class="wave-art" pointer-events="none"><path ${bo} d="${body}"/><path ${fo} d="${foam}"/></g>`;
+  }
+  window.ART = { icon, mark, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
 })();

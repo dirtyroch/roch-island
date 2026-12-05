@@ -489,29 +489,37 @@
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="10" stroke-linecap="round" opacity="${ghost ? .7 : 1}"/>` +
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="8 7" opacity="${ghost ? .2 : .4}"/></g>`;
   }
-  function waveRing(r, amp, ticks, phase) {
-    const pts = [];
-    const n = 72;
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * Math.PI * 2 + phase;
-      const rr = r + Math.sin(a * ticks + phase) * amp;
-      pts.push((Math.cos(a) * rr).toFixed(1) + ',' + (Math.sin(a) * rr).toFixed(1));
-    }
-    return pts.join(' ');
-  }
   function renderSea() {
     const el = $('board-fx');
     if (!el || el._drawn) return;
     el._drawn = true;
-    const outline = islandOutline();
     let out = '<defs><radialGradient id="sea" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#3a9cc0"/><stop offset="1" stop-color="#1d5f80"/></radialGradient></defs>';
     out += '<rect x="-900" y="-900" width="1800" height="1800" fill="url(#sea)"/>';
     out += `<polygon points="${islandOutline(5.35)}" fill="#5eb0c9" opacity=".4"/>`;
-    out += `<polygon class="wave w3" points="${waveRing(620, 14, 8, 0.4)}" fill="none" stroke="#e8f7fc" stroke-width="16" opacity=".22"/>`;
-    out += `<polygon class="wave w2" points="${waveRing(575, 12, 7, 1.1)}" fill="none" stroke="#d7f0fa" stroke-width="14" opacity=".32"/>`;
-    out += `<polygon class="wave" points="${waveRing(538, 9, 9, 2.0)}" fill="none" stroke="#f3fbff" stroke-width="10" opacity=".4"/>`;
+    // Scattered cartoon crests in the water. Kept off ports (mid-sides of the
+    // hex, around 30+60k deg) and off the sand (island radius ~505).
+    const spots = [
+      [40, 545, 1.00, 8, 0, ''],
+      [55, 640, 0.72, -10, 2, 'w2'],
+      [130, 550, 0.95, -6, 1, 'w3'],
+      [148, 655, 0.70, 12, 0, ''],
+      [220, 548, 1.05, 4, 0, 'w2'],
+      [238, 645, 0.68, -8, 2, 'w3'],
+      [310, 552, 0.92, -12, 1, ''],
+      [328, 650, 0.70, 10, 0, 'w2'],
+      [255, 488, 0.58, 6, 2, 'w3'],
+      [285, 490, 0.55, -8, 2, ''],
+      [75, 485, 0.56, 5, 1, 'w2'],
+      [105, 488, 0.54, -4, 2, 'w3']
+    ];
+    for (const [deg, r, scale, tilt, kind, cls] of spots) {
+      const a = deg * Math.PI / 180;
+      const x = (Math.cos(a) * r).toFixed(1);
+      const y = (Math.sin(a) * r).toFixed(1);
+      const rot = (deg + 90 + tilt).toFixed(1);
+      out += `<g transform="translate(${x},${y}) rotate(${rot}) scale(${scale})" pointer-events="none"><g class="wave${cls ? ' ' + cls : ''}">${A.wave(kind)}</g></g>`;
+    }
     el.innerHTML = out;
-    void outline;
   }
   function hexesAtVertex(v) {
     const out = [];

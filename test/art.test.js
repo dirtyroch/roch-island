@@ -57,3 +57,24 @@ test('villagers are tiny SVG figures with job classes, cap-friendly', () => {
     assert.ok(v.includes('#e2453c'));
   }
 });
+
+test('cartoon waves are pointy crests with foam tips, not ring polygons', () => {
+  const ART = loadArt();
+  for (const kind of [0, 1, 2, 3]) {
+    const w = ART.wave(kind);
+    assert.match(w, /class="wave-art"/);
+    assert.ok(w.includes('pointer-events="none"'));
+    assert.ok(w.includes('#f7fcff'), 'foam tip');
+    assert.ok(w.includes('#2f86aa'), 'blue body');
+    assert.ok(w.includes('#1b1b1b'), 'bold outline');
+    assert.ok(!w.includes('<polygon'), 'crests are paths, not ring polygons');
+  }
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  assert.ok(!app.includes('waveRing'), 'app.js no longer draws concentric wave rings');
+  assert.ok(app.includes('A.wave('), 'board sea uses ART.wave');
+  const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+  assert.ok(css.includes('waveBob'), 'waves bob in a short loop');
+  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'), 'reduced-motion rule remains');
+  const reduce = css.split('@media (prefers-reduced-motion: reduce)')[1] || '';
+  assert.ok(reduce.includes('.wave') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
+});
