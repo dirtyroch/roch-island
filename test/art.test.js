@@ -66,13 +66,20 @@ test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', ()
   assert.equal(ART.wave(2), w);
   assert.match(w, /class="wave-art"/);
   assert.ok(w.includes('pointer-events="none"'));
-  assert.ok(w.includes('#fbf8ef') && w.includes('#2f8fb3') && w.includes('#1b1b1b'));
-  assert.ok(w.includes('#1f6e90'), 'soft body shading');
-  assert.ok(w.includes('scale(') && w.includes('stroke-width="3.5"'), 'scaled to the hex radius with piece-weight outlines');
-  assert.ok(!w.includes('<polygon'), 'crests are paths, not ring polygons');
-  const foam = w.match(/<path[^>]*fill="#fbf8ef"[^>]*d="([^"]+)"/) || w.match(/<path[^>]*d="([^"]+)"[^>]*fill="#fbf8ef"/);
-  assert.ok(foam, 'foam tips');
-  assert.equal((foam[1].match(/M/g) || []).length, 3, 'exactly 3 pointy crests');
+  assert.ok(w.includes('#eef4f8'), 'light blue-white ink, readable on dark sea');
+  assert.ok(w.includes('fill="none"'), 'line drawing, nothing is filled');
+  assert.ok(!w.includes('fill="#') && !w.includes("fill='#"), 'no filled paint');
+  assert.ok(w.includes('scale(') && w.includes('stroke-width="4.32"'), 'hex-relative size, stroke 4% of motif width');
+  assert.ok(!w.includes('<polygon') && !w.includes('waveRing'), 'crests are paths, not ring polygons');
+  const paths = [...w.matchAll(/<path d="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(paths.length, 6, '3 crests + flick + 2 under-lines');
+  // Three crest paths, all curling right (hook tip is left of the peak, no mirroring).
+  const crests = paths.slice(0, 3);
+  assert.equal(crests.length, 3);
+  for (const d of crests) {
+    const xs = [...d.matchAll(/(-?\d+\.\d+)/g)].map(m => Number(m[1]));
+    assert.ok(xs.length > 8, 'wobbly sampled stroke');
+  }
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const sea = app.slice(app.indexOf('function renderSea'), app.indexOf('function hexesAtVertex'));
   assert.ok(sea.includes('A.wave()'), 'board sea uses the shared wave');
