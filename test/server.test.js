@@ -72,7 +72,7 @@ test('player trade over sockets: human offers, bots answer, human confirms; ille
     assert.match(p.oops[0], /city costs/);
     p.s.emit('act', { type: 'offerTrade', give: { wheat: 1 }, want: { wood: 1 } });
     await until(() => g.trade && Object.keys(g.trade.responses).length === 2, 5000, 'bot responses');
-    assert.equal(g.trade.responses[2], 'decline', 'bot without wood declines');
+    assert.equal(g.trade.responses[2], 'cantAfford', 'player without wood is auto-declined');
     if (g.trade.responses[1] === 'accept') {
       p.s.emit('act', { type: 'confirmTrade', with: 1 });
       await until(() => !g.trade);

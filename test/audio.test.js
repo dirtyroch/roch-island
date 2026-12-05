@@ -60,6 +60,8 @@ test('event mapping: every required game moment has a sound', () => {
   assert.deepEqual(first({ k: 'tradeDone', seat: 1, with: 2 }), ['trade_accept']);
   assert.deepEqual(first({ k: 'tradeDecline', seat: 1, to: 0 }), ['trade_decline']);
   assert.deepEqual(first({ k: 'tradeDecline', seat: 1, to: 2 }), [], 'only the offerer hears a decline');
+  assert.deepEqual(first({ k: 'tradeClosed', seat: 0 }), ['trade_decline']);
+  assert.deepEqual(first({ k: 'tradeClosed', seat: 1 }), [], 'only the offerer hears the no-takers close');
   assert.deepEqual(first({ k: 'bankTrade', seat: 1 }), ['bank_trade']);
   assert.deepEqual(first({ k: 'achieve', seat: 1, what: 'road' }), ['achievement']);
   assert.deepEqual(first({ k: 'achieve', seat: 1, what: 'army' }), ['achievement']);
@@ -70,7 +72,7 @@ test('event mapping: every required game moment has a sound', () => {
   assert.deepEqual(first(null), []);
   for (const f of ['dice1', 'dice2', 'dice3', 'tap', 'waves', 'game_start']) assert.ok(AM.FILES.includes(f));
   // all mapped sounds exist in FILES
-  const kinds = ['start', 'roll', 'seven', 'gain', 'build', 'devBuy', 'devPlay', 'knight', 'bandit', 'steal', 'discard', 'tradeOffer', 'tradeDecline', 'tradeDone', 'bankTrade', 'achieve', 'win', 'turn'];
+  const kinds = ['start', 'roll', 'seven', 'gain', 'build', 'devBuy', 'devPlay', 'knight', 'bandit', 'steal', 'discard', 'tradeOffer', 'tradeDecline', 'tradeClosed', 'tradeDone', 'bankTrade', 'achieve', 'win', 'turn'];
   for (const k of kinds) for (const me of [0, 1, 2]) for (const piece of ['road', 'settlement', 'city']) {
     for (const it of AM.mapEvent({ k, seat: 0, to: 0, from: 1, with: 0, piece, res: ['wood', 'brick', 'sheep', 'wheat', 'ore'] }, me, rnd)) assert.ok(AM.FILES.includes(it.sound), k + ' -> ' + it.sound);
   }

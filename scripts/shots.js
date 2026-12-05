@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const puppeteer = require('puppeteer-core');
 const { createGameServer } = require('../server');
+const E = require('../lib/engine');
 
 const out = process.argv[2] || path.join(__dirname, '..', 'screens');
 const sizes = (process.argv.slice(3).length ? process.argv.slice(3) : ['1280x800', '1366x768', '1920x1080', '2560x1440', '3440x1440', '1024x768', '390x844'])
@@ -70,7 +71,15 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     } else await shot('07-robber-or-discard');
     if (room.game.trade) { room.game.trade = null; srv.refresh(code); await sleep(150); }
     await page.keyboard.press('Escape'); await sleep(150);
-    await tap('#btn-snd'); await page.waitForSelector('#sw-sfx', { timeout: 8000 }); await sleep(300);
+    // Close leftover sheets/modals (a rolled 7 leaves discard/robber UI that blocks settings).
+    await page.evaluate(() => {
+      for (const id of ['sheet', 'sheet-bg', 'trade-modal', 'trade-modal-bg', 'howto']) {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      }
+    });
+    await page.evaluate(() => { const b = document.getElementById('btn-snd') || document.getElementById('snd-fab'); if (b) b.click(); });
+    await page.waitForSelector('#sw-sfx', { visible: true, timeout: 8000 }); await sleep(300);
     await shot('08-settings');
     await page.keyboard.press('Escape'); await sleep(250);
     // Incoming trade offer modal (a bot-style offer to the host) and the offerer's waiting card
@@ -90,7 +99,7 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     await tap('#trade-chip');
     await page.waitForSelector('#trade-modal:not(.hidden)');
     await sleep(200);
-    room.game.trade = { id: 9002, from: 0, give: { wood: 0, brick: 0, sheep: 0, wheat: 1, ore: 0 }, want: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 1 }, responses: { 1: 'accept', 2: 'decline' } };
+    room.game.trade = { id: 9002, from: 0, give: { wood: 0, brick: 0, sheep: 0, wheat: 1, ore: 0 }, want: { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 1 }, responses: { 1: 'accept', 2: 'cantAfford' } };
     const savedAuto = room.seats.map(s => s.auto);
     room.seats.forEach(s => { if (s.bot) s.auto = false; });
     srv.refresh(code);
@@ -98,6 +107,31 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     await page.waitForSelector('[data-with="1"]');
     await sleep(350);
     await shot('15-trade-waiting');
+    // Receiver toast: a seat-1 offer the host cannot afford (someone else still can, so the offer stays open)
+    room.game.current = 1; room.game.step = 'main'; room.game.phase = 'main'; room.game.pending = null;
+    room.game.players[1].hand.wheat = Math.max(1, room.game.players[1].hand.wheat || 0);
+    room.game.players[0].hand.ore = 0;
+    const other = room.game.players[3] || room.game.players[2];
+    other.hand.ore = Math.max(2, other.hand.ore || 0);
+    E.apply(room.game, 1, { type: 'offerTrade', give: { wheat: 1 }, want: { ore: 2 } });
+    srv.refresh(code);
+    await page.waitForSelector('.toast.show', { timeout: 4000 });
+    await sleep(250);
+    await shot('16-trade-autodecline');
+    await page.evaluate(() => { const t = document.getElementById('toast'); if (t) t.className = 'toast'; });
+    // Offerer toast: nobody can take the offer, so it closes
+    room.game.trade = null;
+    room.game.current = 0; room.game.step = 'main';
+    room.game.players[0].hand.wheat = Math.max(1, room.game.players[0].hand.wheat || 0);
+    for (const pl of room.game.players) pl.hand.brick = 0;
+    E.apply(room.game, 0, { type: 'offerTrade', give: { wheat: 1 }, want: { brick: 5 } });
+    srv.refresh(code);
+    await page.waitForFunction(() => {
+      const t = document.querySelector('.toast.show');
+      return t && /No one took the trade/.test(t.textContent);
+    }, { timeout: 4000 });
+    await sleep(250);
+    await shot('17-trade-no-takers');
     room.seats.forEach((s, i) => { s.auto = savedAuto[i]; });
     room.game.trade = savedTrade;
     srv.refresh(code);

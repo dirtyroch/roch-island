@@ -165,7 +165,7 @@
   const FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const PIECE_ICON = { road: '🛤️', settlement: '🏠', city: '🏙️' };
   const PIECE_NAME = { road: 'road', settlement: 'settlement', city: 'city' };
-  const PRIORITY = ['win', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
+  const PRIORITY = ['win', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeClosed', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
   const resTok = (r) => `{{${r}}}`;
   const gainsOf = (e) => Object.entries(e.got || {}).map(([r, n]) => `+${n}${resTok(r)}`).join(' ');
   const bundleEmoji = (b) => RES.filter(r => b && b[r]).map(r => `${b[r]}${resTok(r)}`).join(' ');
@@ -233,7 +233,12 @@
         head = { seat: e.seat, icon: '🤝', title: `${nm(e.seat)} offered a trade` };
         if (e.give) subs.push(`${bundleEmoji(e.give)} for ${bundleEmoji(e.want)}`);
         break;
-      case 'tradeDecline': head = { seat: e.seat, icon: '🙅', title: `${nm(e.seat)} said no to the trade` }; break;
+      case 'tradeDecline':
+        head = { seat: e.seat, icon: '🙅', title: e.reason === 'cantAfford' ? `${nm(e.seat)} can’t afford the trade` : `${nm(e.seat)} said no to the trade` };
+        break;
+      case 'tradeClosed':
+        head = { seat: e.seat, icon: '🤝', title: 'No one took the trade.' };
+        break;
       case 'discard': head = { seat: e.seat, icon: '🗑️', title: `${nm(e.seat)} discarded cards` }; break;
       case 'achieve': head = { seat: e.seat, icon: e.what === 'road' ? '🛣️' : '🛡️', title: `${nm(e.seat)} took ${e.what === 'road' ? 'Longest Road' : 'Largest Army'}` }; break;
       case 'turn': head = { seat: e.seat, icon: '👉', title: e.seat === mine ? 'Your turn!' : `${nm(e.seat)}’s turn` }; break;
@@ -308,6 +313,17 @@
     if (roll) showBigDice(roll, g);
     const steal = fresh.find(e => e.k === 'steal' && e.from != null && e.card !== 'monopoly');
     if (steal) playStealAnim(steal.from, steal.to);
+    const autoMe = fresh.find(e => e.k === 'tradeDecline' && e.reason === 'cantAfford' && e.seat === mine);
+    if (autoMe) toast('Auto-declined: you don’t have ' + (autoMe.lack || 'the cards they want') + '.', true);
+    const closed = fresh.find(e => e.k === 'tradeClosed' && e.reason === 'noTakers');
+    if (closed && closed.seat === mine) toast('No one took the trade.');
+    // Toasts already cover these; hide any leftover banner so it can't peek out beside the toast.
+    if (autoMe || (closed && closed.seat === mine)) {
+      const el = $('banner');
+      if (el) el.classList.remove('show');
+      clearTimeout(bannerTimer);
+      return true;
+    }
     const d = describe(fresh, g);
     if (!d) return false;
     showBanner(d, g);
@@ -953,8 +969,8 @@
     }
     const offerer = t.from === m.seat;
     const resp = t.responses[m.seat];
-    // Already declined: not involved anymore, only the log line remains.
-    if (!offerer && resp === 'decline') { hideTradeUI(); return; }
+    // Already declined or auto-declined: not involved anymore, only the log / toast remains.
+    if (!offerer && (resp === 'decline' || resp === 'cantAfford')) { hideTradeUI(); return; }
 
     if (st.tradeModalId !== t.id) {
       st.tradeModalId = t.id;
@@ -986,6 +1002,7 @@
         const r = t.responses[p.seat];
         const status = r === 'accept'
           ? `<button class="primary" data-with="${p.seat}">Trade with ${esc(p.name)}</button>`
+          : r === 'cantAfford' ? '<span class="no cant">Declined (can’t afford)</span>'
           : r === 'decline' ? '<span class="no">Declined</span>' : '<span class="wait">Waiting…</span>';
         return `<li style="--pc:${p.color}"><span>${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>${status}</li>`;
       }).join('');

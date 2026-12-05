@@ -66,9 +66,11 @@ test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', ()
   assert.equal(ART.wave(2), w);
   assert.match(w, /class="wave-art"/);
   assert.ok(w.includes('pointer-events="none"'));
-  assert.ok(w.includes('#f7fcff') && w.includes('#2f86aa') && w.includes('#1b1b1b'));
+  assert.ok(w.includes('#fbf8ef') && w.includes('#2f8fb3') && w.includes('#1b1b1b'));
+  assert.ok(w.includes('#1f6e90'), 'soft body shading');
+  assert.ok(w.includes('scale(') && w.includes('stroke-width="3.5"'), 'scaled to the hex radius with piece-weight outlines');
   assert.ok(!w.includes('<polygon'), 'crests are paths, not ring polygons');
-  const foam = w.match(/fill="#f7fcff"[^>]*d="([^"]+)"/);
+  const foam = w.match(/<path[^>]*fill="#fbf8ef"[^>]*d="([^"]+)"/) || w.match(/<path[^>]*d="([^"]+)"[^>]*fill="#fbf8ef"/);
   assert.ok(foam, 'foam tips');
   assert.equal((foam[1].match(/M/g) || []).length, 3, 'exactly 3 pointy crests');
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
@@ -78,7 +80,7 @@ test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', ()
   assert.ok(!/scale\s*\(\s*-/.test(sea) && !sea.includes('scale(-'), 'no mirroring');
   const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
   assert.ok(css.includes('waveBob'), 'waves bob in a short loop');
-  assert.ok(css.includes('@keyframes waveBob') && css.includes('translate(8px, -3px)'), 'bob follows the curl, to the right');
+  assert.ok(css.includes('@keyframes waveBob') && css.includes('translate(12%, -10%)'), 'bob is hex-relative and follows the curl, to the right');
   const reduce = css.split('@media (prefers-reduced-motion: reduce)')[1] || '';
   assert.ok(reduce.includes('.wave') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
 });

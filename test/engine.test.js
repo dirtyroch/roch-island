@@ -337,6 +337,83 @@ test('trading: 4:1 bank, 3:1 and 2:1 ports, player trades need an accept + confi
   throwsRule(() => E.apply(s, 0, { type: 'bankTrade', give: 'wheat', get: 'ore' }), /right now/);
 });
 
+
+test('trade auto-declines players who cannot afford it and never auto-accepts', () => {
+  const s = mainGame(3);
+  give(s, 0, { wheat: 1 });
+  give(s, 1, { ore: 1 });
+  // seat 2 has no ore
+  E.apply(s, 0, { type: 'offerTrade', give: { wheat: 1 }, want: { ore: 1 } });
+  assert.ok(s.trade, 'offer stays open because someone can afford it');
+  assert.equal(s.trade.responses[1], undefined, 'do not auto-accept a player who can afford it');
+  assert.equal(s.trade.responses[2], 'cantAfford');
+  const ev = s.events.find(e => e.k === 'tradeDecline' && e.seat === 2);
+  assert.ok(ev && ev.reason === 'cantAfford' && ev.lack === '1 ore');
+  assert.ok(s.log.some(l => /P2 auto-declined: doesn’t have 1 ore/.test(l.text)));
+  E.apply(s, 1, { type: 'respondTrade', accept: true });
+  assert.equal(s.trade.responses[1], 'accept');
+  E.apply(s, 0, { type: 'confirmTrade', with: 1 });
+  assert.equal(s.trade, null);
+  assert.equal(s.players[0].hand.ore, 1);
+});
+
+test('trade closes cleanly when nobody can take it, including all auto-declines', () => {
+  const s = mainGame(3);
+  give(s, 0, { wheat: 1 });
+  E.apply(s, 0, { type: 'offerTrade', give: { wheat: 1 }, want: { ore: 2 } });
+  assert.equal(s.trade, null);
+  assert.ok(s.events.filter(e => e.k === 'tradeDecline' && e.reason === 'cantAfford').length === 2);
+  const closed = s.events.find(e => e.k === 'tradeClosed');
+  assert.ok(closed && closed.reason === 'noTakers' && closed.seat === 0);
+  assert.ok(s.log.some(l => l.text === 'No one took the trade.'));
+  // bank trades still work with an offer in flight / after a closed offer
+  give(s, 0, { wood: 4 });
+  E.apply(s, 0, { type: 'bankTrade', give: 'wood', get: 'brick' });
+  assert.equal(s.players[0].hand.brick, 1);
+});
+
+test('trade closes once every other player has declined, and stays open if someone accepted', () => {
+  const s = mainGame(3);
+  give(s, 0, { wheat: 1 });
+  give(s, 1, { ore: 1 });
+  give(s, 2, { ore: 1 });
+  E.apply(s, 0, { type: 'offerTrade', give: { wheat: 1 }, want: { ore: 1 } });
+  E.apply(s, 1, { type: 'respondTrade', accept: false });
+  assert.ok(s.trade);
+  E.apply(s, 2, { type: 'respondTrade', accept: false });
+  assert.equal(s.trade, null);
+  assert.ok(s.events.some(e => e.k === 'tradeClosed' && e.reason === 'noTakers'));
+
+  const s2 = mainGame(3);
+  give(s2, 0, { wheat: 1 });
+  give(s2, 1, { ore: 1 });
+  give(s2, 2, { ore: 1 });
+  E.apply(s2, 0, { type: 'offerTrade', give: { wheat: 1 }, want: { ore: 1 } });
+  E.apply(s2, 1, { type: 'respondTrade', accept: true });
+  E.apply(s2, 2, { type: 'respondTrade', accept: false });
+  assert.ok(s2.trade, 'an accepted offer stays open so the offerer can confirm');
+  assert.equal(s2.trade.responses[1], 'accept');
+  E.apply(s2, 0, { type: 'confirmTrade', with: 1 });
+  assert.equal(s2.trade, null);
+});
+
+test('if a hand changes mid-offer and they can no longer afford it, they are auto-declined', () => {
+  const s = mainGame(3);
+  give(s, 0, { wheat: 1 });
+  give(s, 1, { ore: 1 });
+  s.players[0].dev.push({ type: 'monopoly', turn: 0 });
+  E.apply(s, 0, { type: 'offerTrade', give: { wheat: 1 }, want: { ore: 1 } });
+  assert.equal(s.trade.responses[1], undefined);
+  E.apply(s, 1, { type: 'respondTrade', accept: true });
+  assert.equal(s.trade.responses[1], 'accept');
+  E.apply(s, 0, { type: 'playMonopoly', res: 'ore' });
+  assert.equal(s.players[1].hand.ore, 0);
+  // seat 2 already could not afford it; seat 1 no longer can, so the offer closes
+  assert.equal(s.trade, null);
+  assert.ok(s.events.some(e => e.k === 'tradeDecline' && e.seat === 1 && e.reason === 'cantAfford'));
+  assert.ok(s.events.some(e => e.k === 'tradeClosed' && e.reason === 'noTakers'));
+});
+
 test('dev deck: visible count, last card is announced, then buying is refused', () => {
   const s = mainGame(3);
   assert.equal(s.devDeck.length, 25);

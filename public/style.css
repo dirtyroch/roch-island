@@ -243,7 +243,7 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 .wave { transform-box: fill-box; transform-origin: center; animation: waveBob 3.1s ease-in-out infinite; }
 .wave.w2 { animation-duration: 3.7s; animation-delay: -1.2s; }
 .wave.w3 { animation-duration: 2.6s; animation-delay: -.7s; }
-@keyframes waveBob { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(8px, -3px); } }
+@keyframes waveBob { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(12%, -10%); } }
 .villager { animation-delay: var(--vdelay, 0s); }
 .v-farm .tool, .v-dig .tool { transform-origin: 3px 0; animation: hoe 1.35s ease-in-out infinite; animation-delay: inherit; }
 .v-mine .tool, .v-chop .tool { transform-origin: 3px -1px; animation: pick 1.15s ease-in-out infinite; animation-delay: inherit; }
@@ -386,6 +386,7 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 .tm-people .wait { color: #7a5b12; }
 .tm-people .no { color: #8a2a24; }
 .tm-people .yes { color: #1d6b35; }
+.tm-people .no.cant { font-size: .92rem; text-align: right; max-width: 46%; }
 .tm-people button.primary { min-height: 48px; }
 .tm-later, .tm-cancel { display: block; width: 100%; margin-top: 8px; background: #eef2f4; box-shadow: none; }
 .tm-keys { display: none; margin: 10px 0 0; text-align: center; font-size: .82rem; font-weight: 700; color: #5a6a74; }

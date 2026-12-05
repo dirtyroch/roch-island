@@ -131,13 +131,21 @@
       `<line class="leg l1" x1="0" y1="3" x2="-3.8" y2="11" stroke="#1b1b1b" stroke-width="1.4" stroke-linecap="round"/>` +
       `<line class="leg l2" x1="0" y1="3" x2="3.8" y2="11" stroke="#1b1b1b" stroke-width="1.4" stroke-linecap="round"/></g>`;
   }
-  // One shared cartoon wave: three little pointy crests, foam tips, a small
-  // curl on the right. Callers must not rotate, mirror, or resize it.
+  // One shared cartoon wave, drawn in hex-radius units (S = 100) so it stays
+  // proportional to the tiles. Three little pointy crests, cream foam, a small
+  // curl on the right, same ink outline and soft shading as the board pieces.
+  // Callers must not rotate, mirror, or resize it.
   function wave() {
-    const bo = 'fill="#2f86aa" stroke="#1b1b1b" stroke-width="2.4" stroke-linejoin="miter" stroke-miterlimit="3.4" stroke-linecap="round"';
-    const body = 'M-36,10 L-24,-10 L-14,8 L-2,-12 L10,8 L22,-10 C26,-17 36,-13 29,-4 C26,1 31,10 36,10 L36,15 L-36,15 Z';
-    const foam = 'M-30,1 L-24,-10 L-18,1 Z M-8,0 L-2,-12 L4,0 Z M16,1 L22,-10 C25,-15 33,-12 28,-3 L22,2 Z';
-    return `<g class="wave-art" pointer-events="none"><path ${bo} d="${body}"/><path fill="#f7fcff" d="${foam}"/></g>`;
+    const k = S / 100;
+    const body = 'M-45,13 L-29,-13 L-17,9 L-2,-16 L13,9 L29,-13 C34,-21 47,-16 38,-4 C35,2 40,13 45,13 L45,18 L-45,18 Z';
+    const shade = 'M-45,13 L-29,6 L-17,13 L-2,7 L13,13 L29,6 C34,4 41,10 45,13 L45,18 L-45,18 Z';
+    const foam = 'M-37,1 L-29,-13 L-21,1 Z M-10,0 L-2,-16 L6,0 Z M21,1 L29,-13 C33,-19 43,-15 36,-4 L29,3 Z';
+    return `<g class="wave-art" transform="scale(${k})" pointer-events="none">` +
+      `<ellipse cx="0" cy="18" rx="40" ry="5.5" fill="#0d3a4e" opacity=".28"/>` +
+      `<path d="${body}" fill="#2f8fb3" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>` +
+      `<path d="${shade}" fill="#1f6e90"/>` +
+      `<path d="${foam}" fill="#fbf8ef"/>` +
+      `</g>`;
   }
   window.ART = { icon, mark, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
 })();

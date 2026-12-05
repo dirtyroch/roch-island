@@ -23,4 +23,6 @@ test('trade offers use a centered modal, with no invented counter-offer', () => 
   assert.ok(css.includes('prefers-reduced-motion') && /prefers-reduced-motion[\s\S]*trade-modal/.test(css));
   assert.ok(app.includes('A.mark(r, 32)'), 'offer uses SVG resource marks');
   assert.ok(app.includes("act({ type: 'respondTrade'") && app.includes("act({ type: 'confirmTrade'"));
+  assert.ok(app.includes('cantAfford') && app.includes('Declined (can’t afford)'));
+  assert.ok(app.includes('Auto-declined: you don’t have') && app.includes('No one took the trade.'));
 });
