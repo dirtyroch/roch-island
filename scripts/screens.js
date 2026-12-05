@@ -294,8 +294,51 @@ setTimeout(() => { console.error('screens: global timeout'); process.exit(2); },
               steps.push('built a city via UI: ' + Object.values(g().buildings).some(b => b.type === 'city'));
             } else await tp(host, '#sx');
             await sleep(150); await shot(host, '17-after-building');
+            // empty-deck state and the thief steal animation
+            g().devDeck = [];
+            srv.refresh(code);
+            await host.waitForSelector('#a-build'); await sleep(200);
+            await tp(host, '#a-build'); await sleep(250);
+            if (!(await host.$('#b-dev.deck-empty'))) throw new Error('Buy Card did not show the Deck empty state');
+            const badge = await host.$eval('#dev-deck', e => e.textContent + (e.className || ''));
+            if (!/empty/i.test(badge)) throw new Error('board deck badge not empty: ' + badge);
+            await shot(host, '23-deck-empty');
+            await tp(host, '#sx'); await sleep(150);
+            await host.evaluate(() => { if (window.__playSteal) window.__playSteal(1, 0); });
+            await sleep(700);
+            const flying = await host.evaluate(() => {
+              const el = document.getElementById('steal-fly');
+              const g = document.querySelector('.bandit-grab');
+              return { fly: !!(el && !el.classList.contains('hidden')), grab: !!g };
+            });
+            if (!flying.fly && !flying.grab) throw new Error('steal animation did not start: ' + JSON.stringify(flying));
+            await shot(host, '24-steal');
+            await sleep(400);
+            const fps = await host.evaluate(async () => {
+              const times = [];
+              let last = performance.now();
+              const start = last;
+              await new Promise(r => {
+                let n = 0;
+                function tick(t) {
+                  times.push(t - last); last = t;
+                  if (++n >= 90 || t - start > 2500) r();
+                  else requestAnimationFrame(tick);
+                }
+                requestAnimationFrame(tick);
+                setTimeout(r, 2600);
+              });
+              if (!times.length) return { fps: 0, avgMs: 0, maxMs: 0, villagers: document.querySelectorAll('#board-life .villager').length, waves: document.querySelectorAll('#board-fx .wave').length, note: 'no-frames' };
+              const avg = times.reduce((a, b) => a + b, 0) / times.length;
+              return { fps: Math.round(10000 / avg) / 10, avgMs: Math.round(avg * 100) / 100, maxMs: Math.round(Math.max(...times) * 100) / 100, villagers: document.querySelectorAll('#board-life .villager').length, waves: document.querySelectorAll('#board-fx .wave').length };
+            });
+            steps.push('phone viewport 390x844 frame cost: ' + fps.fps + ' fps, avg ' + fps.avgMs + 'ms, max ' + fps.maxMs + 'ms, villagers ' + fps.villagers + ', waves ' + fps.waves);
+            console.log('phone fps', JSON.stringify(fps));
+            if (await host.$('#sheet:not(.hidden) #sx')) { await tp(host, '#sx'); await sleep(100); }
+            hostTurns = 4; // we have the empty-deck, steal, and fps shots; skip more host turns
           }
         }
+        if (hostTurns >= 4) continue;
         await page.waitForSelector('#a-end'); { const turn0 = g().turnNo; await tp(page, '#a-end', () => g().turnNo !== turn0); }
       } else { await sleep(50); continue; }
       const t0 = Date.now();

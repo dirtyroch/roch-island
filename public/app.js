@@ -155,9 +155,16 @@
   const FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const PIECE_ICON = { road: '🛤️', settlement: '🏠', city: '🏙️' };
   const PIECE_NAME = { road: 'road', settlement: 'settlement', city: 'city' };
-  const PRIORITY = ['win', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devBuy', 'tradeDone', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
-  const gainsOf = (e) => Object.entries(e.got || {}).map(([r, n]) => `+${n}${A.RES_EMOJI[r]}`).join(' ');
-  const bundleEmoji = (b) => RES.filter(r => b && b[r]).map(r => `${b[r]}${A.RES_EMOJI[r]}`).join(' ');
+  const PRIORITY = ['win', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
+  const resTok = (r) => `{{${r}}}`;
+  const gainsOf = (e) => Object.entries(e.got || {}).map(([r, n]) => `+${n}${resTok(r)}`).join(' ');
+  const bundleEmoji = (b) => RES.filter(r => b && b[r]).map(r => `${b[r]}${resTok(r)}`).join(' ');
+  function enrich(s) {
+    return esc(s == null ? '' : String(s)).replace(/\{\{(\w+)\}\}/g, (_, r) => A.mark(r, 16));
+  }
+  function injectMarks(html) {
+    return String(html == null ? '' : html).replace(/\{\{(\w+)\}\}/g, (_, r) => A.mark(r, 16));
+  }
   let bannerTimer = null, diceTimer = null, pingTimer = null, gainTimer = null;
 
   function describe(fresh, g) {
@@ -183,16 +190,16 @@
       }
       case 'bandit': {
         const h = g.board.hexes[e.hex];
-        head = { seat: e.seat, icon: '🤠', title: `${nm(e.seat)} moved the bandit${h ? ' to ' + (A.RES_EMOJI[h.res] || '🏜️') + (h.num ? ' ' + h.num : '') : ''}` };
+        head = { seat: e.seat, icon: '🤠', title: `${nm(e.seat)} moved the bandit${h ? ' to ' + (h.res && h.res !== 'desert' ? resTok(h.res) : 'the desert') + (h.num ? ' ' + h.num : '') : ''}` };
         const s = fresh.find(x => x.k === 'steal' && x.from !== null && x.from !== undefined);
         if (s) {
           const ls = g.lastSteal && g.lastSteal.from === s.from && g.lastSteal.to === s.to ? g.lastSteal : null;
-          const what = ls && ls.res ? ' ' + A.RES_EMOJI[ls.res] : ' a card';
+          const what = ls && ls.res ? ' ' + resTok(ls.res) : ' a card';
           subs.push(s.to === mine ? `You stole${what} from ${nm(s.from)}` : s.from === mine ? `${nm(s.to)} stole${what} from you!` : `${nm(s.to)} stole a card from ${nm(s.from)}`);
         }
         break;
       }
-      case 'steal': head = { seat: e.to, icon: '💰', title: `${nm(e.to)} played Monopoly on ${A.RES_EMOJI[e.res] || ''} and took ${e.n}` }; break;
+      case 'steal': head = { seat: e.to, icon: '💰', title: `${nm(e.to)} played Monopoly on ${e.res ? resTok(e.res) : ''} and took ${e.n}` }; break;
       case 'knight': head = { seat: e.seat, icon: '🤠', title: `${nm(e.seat)} played a Knight` }; subs.push('Now the bandit moves'); break;
       case 'build': {
         const setup = g.phase === 'setup' || (g.turnNo === 1 && g.step === 'roll'); // the last setup road lands in turn 1's roll step
@@ -204,8 +211,9 @@
       case 'bankTrade':
         head = e.card === 'yearOfPlenty' ? { seat: e.seat, icon: '🎁', title: `${nm(e.seat)} played Year of Plenty` }
           : { seat: e.seat, icon: '🏦', title: `${nm(e.seat)} traded with the bank` };
-        if (e.give) subs.push(`${e.ratio * e.n}${A.RES_EMOJI[e.give]} → ${e.n}${A.RES_EMOJI[e.get]}`);
+        if (e.give) subs.push(`${e.ratio * e.n}${resTok(e.give)} → ${e.n}${resTok(e.get)}`);
         break;
+      case 'devEmpty': head = { seat: null, icon: '🃏', title: 'The last development card was bought, no more left' }; break;
       case 'devBuy': head = { seat: e.seat, icon: '🃏', title: `${nm(e.seat)} bought a development card` }; break;
       case 'tradeDone':
         head = { seat: e.seat, icon: '🤝', title: `${nm(e.seat)} traded with ${nm(e.with)}` };
@@ -231,7 +239,7 @@
     const el = $('banner');
     const color = d.seat !== null && d.seat !== undefined && g.players[d.seat] ? g.players[d.seat].color : '#ffd54a';
     el.style.setProperty('--bc', color);
-    el.innerHTML = `<span class="bn-ico">${d.icon}</span><div class="bn-txt"><b>${esc(d.title)}</b>${d.sub ? `<small>${esc(d.sub)}</small>` : ''}</div>`;
+    el.innerHTML = `<span class="bn-ico">${d.icon}</span><div class="bn-txt"><b>${enrich(d.title)}</b>${d.sub ? `<small>${enrich(d.sub)}</small>` : ''}</div>`;
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => el.classList.remove('show'), Math.min(5200, 2300 + (d.title.length + (d.sub || '').length) * 38));
@@ -263,7 +271,7 @@
   }
   function gainBadge(seat) {
     const x = st.gains && st.gains[seat];
-    return x && x.until > Date.now() ? `<span class="gain">${x.html}</span>` : '';
+    return x && x.until > Date.now() ? `<span class="gain">${enrich(x.html)}</span>` : '';
   }
   function handPlus(r) {
     const x = st.handGain && st.handGain.until > Date.now() ? st.handGain.res[r] : 0;
@@ -288,6 +296,8 @@
     }
     const roll = fresh.find(e => e.k === 'roll');
     if (roll) showBigDice(roll, g);
+    const steal = fresh.find(e => e.k === 'steal' && e.from != null && e.card !== 'monopoly');
+    if (steal) playStealAnim(steal.from, steal.to);
     const d = describe(fresh, g);
     if (!d) return false;
     showBanner(d, g);
@@ -302,9 +312,59 @@
   function paintCosts() {
     const el = $('costs');
     if (!el) return;
+    const g = G();
+    const left = g && typeof g.devLeft === 'number' ? g.devLeft : null;
     const row = (icon, name, cost, extra) => `<li><span>${icon} ${name}${extra ? `<small>${extra}</small>` : ''}</span><b>${costText(cost)}</b></li>`;
-    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + '</ul>';
+    let deck = '';
+    if (left !== null) {
+      const note = left === 0 ? 'Empty' : `${left} left`;
+      deck = `<li class="deck-row${left === 0 ? ' empty' : left <= 3 ? ' low' : ''}"><span>🃏 Deck</span><b>${note}</b></li>`;
+    }
+    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
   }
+  function renderDeckBadge() {
+    const el = $('dev-deck'), g = G();
+    if (!el) return;
+    if (!g || g.phase === 'setup' || typeof g.devLeft !== 'number') { el.classList.add('hidden'); return; }
+    const n = g.devLeft;
+    el.classList.remove('hidden');
+    el.classList.toggle('low', n > 0 && n <= 3);
+    el.classList.toggle('empty', n === 0);
+    el.innerHTML = n === 0 ? '<span class="em">🃏</span><b>Deck empty</b>' : n <= 3 ? `<span class="em">🃏</span><b>${n} left</b>` : `<span class="em">🃏</span><b>${n}</b><small>left</small>`;
+    el.setAttribute('aria-label', n === 0 ? 'No development cards left' : `${n} development card${n === 1 ? '' : 's'} left in the deck`);
+  }
+  function playStealAnim(from, to) {
+    const speed = (st.room && st.room.speed) || 'normal';
+    const scale = { slow: 1.6, normal: 1, fast: 0.4 }[speed] || 1;
+    const grabMs = Math.max(280, Math.round(700 * scale));
+    const flyMs = Math.max(420, Math.round(1100 * scale));
+    st.stealAnim = { from, to, start: Date.now(), grabMs, flyMs, until: Date.now() + Math.max(grabMs, flyMs) + 80 };
+    if (G()) renderBoard();
+    const a = document.querySelector('.pchip[data-seat="' + from + '"]');
+    const b = document.querySelector('.pchip[data-seat="' + to + '"]');
+    const fly = $('steal-fly');
+    if (a && b && fly) {
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      const x0 = ra.left + ra.width / 2, y0 = ra.top + ra.height / 2;
+      const x1 = rb.left + rb.width / 2, y1 = rb.top + rb.height / 2;
+      fly.classList.remove('hidden');
+      fly.style.left = x0 + 'px';
+      fly.style.top = y0 + 'px';
+      fly.getAnimations().forEach(x => x.cancel());
+      const delay = Math.round(grabMs * 0.28);
+      const anim = fly.animate([
+        { transform: 'translate(0,0) scale(.55) rotate(-18deg)', opacity: 0 },
+        { transform: 'translate(0,-10px) scale(1) rotate(-4deg)', opacity: 1, offset: 0.14 },
+        { transform: 'translate(' + ((x1 - x0) * 0.5) + 'px,' + ((y1 - y0) * 0.5 - 48) + 'px) scale(1.08) rotate(8deg)', offset: 0.5 },
+        { transform: 'translate(' + (x1 - x0) + 'px,' + (y1 - y0) + 'px) scale(.8) rotate(14deg)', opacity: 1, offset: 0.86 },
+        { transform: 'translate(' + (x1 - x0) + 'px,' + (y1 - y0) + 'px) scale(.4)', opacity: 0 },
+      ], { duration: flyMs, delay, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
+      anim.onfinish = () => { fly.classList.add('hidden'); fly.style.left = ''; fly.style.top = ''; };
+    }
+    clearTimeout(st.stealTimer);
+    st.stealTimer = setTimeout(() => { st.stealAnim = null; const f = $('steal-fly'); if (f) f.classList.add('hidden'); if (G()) renderBoard(); }, Math.max(grabMs, flyMs + Math.round(grabMs * 0.28)) + 80);
+  }
+  window.__playSteal = playStealAnim; // used by the screenshot harness
 
   // ---------- lobby ----------
   function renderLobby() {
@@ -328,7 +388,7 @@
   const myTurn = () => G() && me() && G().current === me().seat && G().phase !== 'over';
   const has = (cost) => me() && Object.entries(cost).every(([r, n]) => me().hand[r] >= n);
   const pname = (seat) => { const p = G().players[seat]; return p ? esc(p.name) : '?'; };
-  const bundleText = (b) => RES.filter(r => b[r]).map(r => `${b[r]} ${A.RES_EMOJI[r]}`).join(' ');
+  const bundleText = (b) => RES.filter(r => b[r]).map(r => `${b[r]} {{${r}}}`).join(' ');
   const act = (a) => socket.emit('act', a);
   // Only touch the DOM when markup really changed, so a tap that is mid-press doesn't lose its button
   // when a bot move arrives.
@@ -337,13 +397,13 @@
   let toastTimer = null;
   function toast(msg, bad) {
     const t = $('toast');
-    t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
+    t.innerHTML = enrich(msg); t.className = 'toast show' + (bad ? ' bad' : '');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = 'toast'; }, bad ? 3200 : 2600);
     if (!G() || $('game').classList.contains('hidden')) {
       // home/lobby: fall back to a simple alert-ish banner
       let h = document.querySelector('.home-toast');
       if (!h) { h = document.createElement('div'); h.className = 'home-toast'; document.body.appendChild(h); }
-      h.textContent = msg; h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 2800);
+      h.innerHTML = enrich(msg); h.classList.add('show'); setTimeout(() => h.classList.remove('show'), 2800);
     }
   }
 
@@ -352,8 +412,8 @@
     const g = G(), geo = st.geo, svg = $('board');
     const key = JSON.stringify(g.board);
     if (key !== st.boardKey) { st.boardKey = key; st.vb = null; }
-    let out = '<defs><radialGradient id="sea" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#3a9cc0"/><stop offset="1" stop-color="#1d5f80"/></radialGradient></defs>';
-    out += `<rect x="-900" y="-900" width="1800" height="1800" fill="url(#sea)"/>`;
+    renderSea();
+    let out = '';
     out += `<polygon points="${islandOutline()}" fill="#ecd9a3" stroke="#d6bd7c" stroke-width="6"/>`;
     // ports
     for (const p of g.board.ports) {
@@ -361,8 +421,8 @@
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(mx, my);
       const px = (mx + mx / len * 0.62) * S, py = (my + my / len * 0.62) * S;
       out += `<line x1="${a.x * S}" y1="${a.y * S}" x2="${px}" y2="${py}" class="pier"/><line x1="${b.x * S}" y1="${b.y * S}" x2="${px}" y2="${py}" class="pier"/>`;
-      out += `<g class="port"><circle cx="${px}" cy="${py}" r="33"/><text x="${px}" y="${py - 5}" text-anchor="middle" class="port-ratio">${p.type === 'any' ? '3:1' : '2:1'}</text>` +
-        `<text x="${px}" y="${py + 21}" text-anchor="middle" font-size="22">${p.type === 'any' ? '❔' : A.RES_EMOJI[p.type]}</text></g>`;
+      out += `<g class="port"><circle cx="${px}" cy="${py}" r="33"/><text x="${px}" y="${py - 8}" text-anchor="middle" class="port-ratio">${p.type === 'any' ? '3:1' : '2:1'}</text>` +
+        A.markGroup(p.type === 'any' ? 'any' : p.type, px, py + 16, 22) + '</g>';
     }
     // tiles
     const rolled = g.dice ? g.dice[0] + g.dice[1] : 0;
@@ -387,7 +447,11 @@
     // pings on what just happened (new road/settlement/city, bandit move), in the mover's color
     out += pingMarkup(geo);
     // bandit
-    { const c = geo.hexes[g.robber]; out += A.bandit(c.x * S, c.y * S - 4 + (g.board.hexes[g.robber].num ? -36 : 0)); }
+    { const c = geo.hexes[g.robber];
+      const grabbing = st.stealAnim && st.stealAnim.until > Date.now();
+      const delay = grabbing ? Math.min(0, st.stealAnim.start - Date.now()) : 0;
+      const grab = grabbing ? ` class="bandit-grab" style="--grab-ms:${st.stealAnim.grabMs}ms;animation-delay:${delay}ms"` : '';
+      out += `<g${grab}>` + A.bandit(c.x * S, c.y * S - 4 + (g.board.hexes[g.robber].num ? -36 : 0)) + '</g>'; }
     // highlights
     const L = g.legal || {};
     if (st.mode === 'road' || st.mode === 'setupRoad' || st.mode === 'freeRoad') {
@@ -413,23 +477,131 @@
     setHTML(svg, out);
     if (!st.vb) fitBoard();
     applyVB();
+    renderLife();
   }
   function roadLine(a, b, color, cls) {
-    const k = 0.2; // shorten so roads don't overlap corners
-    const x1 = (a.x + (b.x - a.x) * k) * S, y1 = (a.y + (b.y - a.y) * k) * S, x2 = (b.x + (a.x - b.x) * k) * S, y2 = (b.y + (a.y - b.y) * k) * S;
-    return `<g class="road${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1b1b1b" stroke-width="17" stroke-linecap="round"/>` +
-      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="11" stroke-linecap="round"/></g>`;
+    // Full length to the vertices, round caps so same-color roads read as one continuous path.
+    const x1 = a.x * S, y1 = a.y * S, x2 = b.x * S, y2 = b.y * S;
+    const ghost = cls && cls.includes('ghost');
+    return `<g class="road${cls || ''}">` +
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="20" stroke-linecap="round" opacity="${ghost ? .55 : .95}"/>` +
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1b1b1b" stroke-width="14" stroke-linecap="round" opacity="${ghost ? .5 : 1}"/>` +
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="10" stroke-linecap="round" opacity="${ghost ? .7 : 1}"/>` +
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="8 7" opacity="${ghost ? .2 : .4}"/></g>`;
   }
-  function islandOutline() {
+  function waveRing(r, amp, ticks, phase) {
     const pts = [];
-    for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i); pts.push(`${(Math.cos(a) * 5.05 * S).toFixed(0)},${(Math.sin(a) * 5.05 * S).toFixed(0)}`); }
+    const n = 72;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2 + phase;
+      const rr = r + Math.sin(a * ticks + phase) * amp;
+      pts.push((Math.cos(a) * rr).toFixed(1) + ',' + (Math.sin(a) * rr).toFixed(1));
+    }
+    return pts.join(' ');
+  }
+  function renderSea() {
+    const el = $('board-fx');
+    if (!el || el._drawn) return;
+    el._drawn = true;
+    const outline = islandOutline();
+    let out = '<defs><radialGradient id="sea" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#3a9cc0"/><stop offset="1" stop-color="#1d5f80"/></radialGradient></defs>';
+    out += '<rect x="-900" y="-900" width="1800" height="1800" fill="url(#sea)"/>';
+    out += `<polygon points="${islandOutline(5.35)}" fill="#5eb0c9" opacity=".4"/>`;
+    out += `<polygon class="wave w3" points="${waveRing(620, 14, 8, 0.4)}" fill="none" stroke="#e8f7fc" stroke-width="16" opacity=".22"/>`;
+    out += `<polygon class="wave w2" points="${waveRing(575, 12, 7, 1.1)}" fill="none" stroke="#d7f0fa" stroke-width="14" opacity=".32"/>`;
+    out += `<polygon class="wave" points="${waveRing(538, 9, 9, 2.0)}" fill="none" stroke="#f3fbff" stroke-width="10" opacity=".4"/>`;
+    el.innerHTML = out;
+    void outline;
+  }
+  function hexesAtVertex(v) {
+    const out = [];
+    (st.geo.hexes || []).forEach((h, i) => { if (h.vertices && h.vertices.indexOf(v) !== -1) out.push(i); });
+    return out;
+  }
+  function renderLife() {
+    const el = $('board-life'), g = G(), geo = st.geo;
+    if (!el || !g || !geo) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const key = JSON.stringify({ b: g.buildings, r: g.roads, c: g.players.map(p => p.color), m: reduce });
+    if (el._key === key) return;
+    el._key = key;
+    const JOB = { wheat: 'farm', ore: 'mine', wood: 'chop', sheep: 'herd', brick: 'dig' };
+    const MAX = 22;
+    const work = [];
+    for (const [vs, b] of Object.entries(g.buildings || {})) {
+      const v = Number(vs);
+      const vert = geo.vertices[v];
+      if (!vert) continue;
+      const hexes = hexesAtVertex(v);
+      const jobs = [];
+      for (const hi of hexes) {
+        const res = g.board.hexes[hi] && g.board.hexes[hi].res;
+        if (JOB[res] && hi !== g.robber) jobs.push({ hi, job: JOB[res] });
+      }
+      if (!jobs.length) {
+        for (const hi of hexes) {
+          const res = g.board.hexes[hi] && g.board.hexes[hi].res;
+          if (JOB[res]) jobs.push({ hi, job: JOB[res] });
+        }
+      }
+      const n = b.type === 'city' ? 2 : 1;
+      const color = g.players[b.owner] ? g.players[b.owner].color : '#333';
+      for (let slot = 0; slot < n; slot++) {
+        const pick = jobs[slot % Math.max(1, jobs.length)] || { hi: hexes[0], job: 'walk' };
+        const hx = geo.hexes[pick.hi];
+        if (!hx) continue;
+        const ang = Math.atan2(hx.y - vert.y, hx.x - vert.x);
+        const spread = (slot - (n - 1) / 2) * 0.7;
+        const d = 32;
+        const x = vert.x * S + Math.cos(ang + spread) * d;
+        const y = vert.y * S + Math.sin(ang + spread) * d;
+        work.push({ type: 'work', x, y, color, job: pick.job || 'walk', seed: v * 10 + slot });
+      }
+    }
+    const walkers = [];
+    const roadsByOwner = {};
+    for (const [e, owner] of Object.entries(g.roads || {})) {
+      (roadsByOwner[owner] = roadsByOwner[owner] || []).push(Number(e));
+    }
+    for (const [owner, eds] of Object.entries(roadsByOwner)) {
+      const ei = eds[Number(owner) % eds.length];
+      const ed = geo.edges[ei];
+      if (!ed) continue;
+      const a = geo.vertices[ed.v[0]], b = geo.vertices[ed.v[1]];
+      const color = g.players[owner] ? g.players[owner].color : '#333';
+      walkers.push({ type: 'walk', a, b, color, seed: Number(owner) * 13 + ei });
+    }
+    const list = work.concat(walkers).slice(0, MAX);
+    let out = '';
+    for (const it of list) {
+      if (it.type !== 'walk') { out += A.villager(it.x, it.y, it.color, it.job, it.seed); continue; }
+      const x1 = it.a.x * S, y1 = it.a.y * S, x2 = it.b.x * S, y2 = it.b.y * S;
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+      const ox = -dy / len * 16, oy = dx / len * 16;
+      if (reduce) { out += A.villager(x1 + ox + dx / 2, y1 + oy + dy / 2, it.color, 'walk', it.seed); continue; }
+      const path = 'M' + (x1 + ox).toFixed(1) + ',' + (y1 + oy).toFixed(1) + ' L' + (x2 + ox).toFixed(1) + ',' + (y2 + oy).toFixed(1) + ' L' + (x1 + ox).toFixed(1) + ',' + (y1 + oy).toFixed(1);
+      const fig = A.villager(0, 0, it.color, 'walk', it.seed).replace(/ transform="translate\([^"]+\)"/, '');
+      out += '<g pointer-events="none">' + fig + '<animateMotion dur="' + (4.2 + (it.seed % 8) * 0.2) + 's" repeatCount="indefinite" path="' + path + '"/></g>';
+    }
+    el.innerHTML = out;
+  }
+  function islandOutline(r) {
+    const rad = (r || 5.05) * S;
+    const pts = [];
+    for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i); pts.push(`${(Math.cos(a) * rad).toFixed(0)},${(Math.sin(a) * rad).toFixed(0)}`); }
     return pts.join(' ');
   }
 
   // ---------- pan & pinch ----------
   const svg = $('board');
   function fitBoard() { st.fit = { x: -540, y: -500, w: 1080, h: 1000 }; st.vb = { ...st.fit }; }
-  function applyVB() { const v = st.vb; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); }
+  function applyVB() {
+    const v = st.vb, box = `${v.x} ${v.y} ${v.w} ${v.h}`;
+    svg.setAttribute('viewBox', box);
+    const fx = $('board-fx'), life = $('board-life');
+    if (fx) fx.setAttribute('viewBox', box);
+    if (life) life.setAttribute('viewBox', box);
+  }
   function zoomAt(f, sx, sy) {
     const v = st.vb, r = svg.getBoundingClientRect();
     const k = Math.max(v.w / r.width, v.h / r.height);
@@ -545,7 +717,7 @@
     if (!st.sel) hideConfirm();
     // flash rolled tiles
     if (g.dice && (!prev || prev.turnNo !== g.turnNo || !prev.dice)) { st.flash = true; setTimeout(() => { st.flash = false; if (G()) renderBoard(); }, 2800); }
-    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice(); renderHint(); renderSideLog();
+    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice(); renderHint(); renderSideLog(); paintCosts(); renderDeckBadge();
     // new log lines -> toast the latest one
     const last = g.log[g.log.length - 1];
     if (last && last.t !== st.lastLog) { if (st.lastLog !== -1 && !st.announced) toast(stealText(g) || last.text); st.lastLog = last.t; }
@@ -559,7 +731,7 @@
   function stealText(g) {
     const s = g.lastSteal, last = g.log[g.log.length - 1];
     if (!s || !last || s.t !== last.t || !me() || !s.res) return null;
-    return s.to === me().seat ? `You stole ${A.RES_EMOJI[s.res]} ${A.RES_NAME[s.res]} from ${G().players[s.from].name}.` : `${G().players[s.to].name} stole your ${A.RES_EMOJI[s.res]} ${A.RES_NAME[s.res]}.`;
+    return s.to === me().seat ? `You stole {{${s.res}}} ${A.RES_NAME[s.res]} from ${G().players[s.from].name}.` : `${G().players[s.to].name} stole your {{${s.res}}} ${A.RES_NAME[s.res]}.`;
   }
   function renderPlayers() {
     const g = G();
@@ -619,7 +791,9 @@
         if (st.mode) return 'Tap a glowing spot, then confirm.';
         if ((L.cities || []).length) return 'You can build a city (worth 2 points). Tap Build.';
         if ((L.settlements || []).length) return 'You can build a settlement. Tap Build.';
-        if (L.canBuyDev) return 'Build, trade, or buy a card. Then End turn.';
+        if (L.canBuyDev) return g.devLeft <= 3 ? `Only ${g.devLeft} development card${g.devLeft === 1 ? '' : 's'} left in the deck. Build, trade, or buy a card.` : 'Build, trade, or buy a card. Then End turn.';
+        if (g.devLeft === 0) return 'The development card deck is empty. Build or trade, then End turn.';
+        if (g.devLeft > 0 && g.devLeft <= 3) return `Only ${g.devLeft} development card${g.devLeft === 1 ? '' : 's'} left in the deck. Build or trade, then End turn.`;
         return 'Build or trade, then End turn.';
       }
     }
@@ -675,7 +849,7 @@
   function renderHand() {
     const m = me();
     if (!m) { setHTML($('hand'), '<div class="spectate">Watching</div>'); return; }
-    if (!setHTML($('hand'), RES.map(r => `<div class="card r-${r}${m.hand[r] ? '' : ' zero'}"><span class="em">${A.RES_EMOJI[r]}</span><b>${m.hand[r]}</b><small>${A.RES_NAME[r]}</small>${handPlus(r)}</div>`).join('') +
+    if (!setHTML($('hand'), RES.map(r => `<div class="card r-${r}${m.hand[r] ? '' : ' zero'}">${A.mark(r, 28)}<b>${m.hand[r]}</b><small>${A.RES_NAME[r]}</small>${handPlus(r)}</div>`).join('') +
       `<button class="card dev" id="hand-dev"><span class="em">🃏</span><b>${m.dev.length}</b><small>Cards</small></button>`)) return;
     $('hand-dev').onclick = () => openSheet('dev');
   }
@@ -716,15 +890,15 @@
         const r = t.responses[p.seat];
         return `<span class="resp">${esc(p.name)} ${r === 'accept' ? `<button class="primary small" data-with="${p.seat}">Trade ✓</button>` : r === 'decline' ? '❌' : '⏳'}</span>`;
       }).join('');
-      if (!setHTML(el, `<div>You give ${bundleText(t.give)} for ${bundleText(t.want)}</div><div class="resps">${rows}<button class="small" id="tb-cancel">Cancel</button></div>`)) return;
+      if (!setHTML(el, injectMarks(`<div>You give ${bundleText(t.give)} for ${bundleText(t.want)}</div><div class="resps">${rows}<button class="small" id="tb-cancel">Cancel</button></div>`))) return;
       el.querySelectorAll('[data-with]').forEach(b => { b.onclick = () => act({ type: 'confirmTrade', with: Number(b.dataset.with) }); });
       $('tb-cancel').onclick = () => act({ type: 'cancelTrade' });
     } else {
       const r = t.responses[me().seat];
       const can = RES.every(x => me().hand[x] >= t.want[x]);
-      if (!setHTML(el, `<div><b>${pname(t.from)}</b> gives ${bundleText(t.give)} for your ${bundleText(t.want)}</div>` +
+      if (!setHTML(el, injectMarks(`<div><b>${pname(t.from)}</b> gives ${bundleText(t.give)} for your ${bundleText(t.want)}</div>` +
         (r ? `<div class="resps">${r === 'accept' ? 'You accepted. Waiting on them…' : 'You declined.'}${r === 'accept' ? ' <button class="small" id="tb-no">Take it back</button>' : ''}</div>`
-          : `<div class="resps"><button class="primary small" id="tb-yes"${can ? '' : ' disabled'}>Accept</button><button class="small" id="tb-no">Decline</button>${can ? '' : ' <i>You don’t have the cards.</i>'}</div>`))) return;
+          : `<div class="resps"><button class="primary small" id="tb-yes"${can ? '' : ' disabled'}>Accept</button><button class="small" id="tb-no">Decline</button>${can ? '' : ' <i>You don’t have the cards.</i>'}</div>`)))) return;
       const y = $('tb-yes'), n = $('tb-no');
       if (y) y.onclick = () => act({ type: 'respondTrade', id: t.id, accept: true });
       if (n) n.onclick = () => act({ type: 'respondTrade', id: t.id, accept: false });
@@ -752,9 +926,9 @@
   function closeSheet() { st.sheet = null; $('sheet').classList.add('hidden'); $('sheet-bg').classList.add('hidden'); }
   $('sheet-bg').onclick = () => { if (st.sheet !== 'discard' && Date.now() - (st.sheetAt || 0) > 450) closeSheet(); };
   const zero = () => ({ wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 });
-  const costText = (c) => Object.entries(c).map(([r, n]) => A.RES_EMOJI[r].repeat(n)).join('');
+  const costText = (c) => Object.entries(c).flatMap(([r, n]) => Array.from({ length: n }, () => A.mark(r, 20))).join('');
   function stepper(name, b, max) {
-    return `<div class="steppers">${RES.map(r => `<div class="stp"><span class="em">${A.RES_EMOJI[r]}</span>` +
+    return `<div class="steppers">${RES.map(r => `<div class="stp">${A.mark(r, 26)}` +
       `<button data-s="${name}" data-r="${r}" data-d="-1" aria-label="less ${r}">−</button><b>${b[r]}</b><button data-s="${name}" data-r="${r}" data-d="1" aria-label="more ${r}"${max && b[r] >= max[r] ? ' disabled' : ''}>+</button></div>`).join('')}</div>`;
   }
   function wireSteppers(el) {
@@ -805,22 +979,24 @@
         break;
       case 'build': {
         const L = g.legal || {};
-        const opt = (id, label, cost, ok, note) => `<button class="buildopt" id="${id}"${ok ? '' : ' disabled'}><span class="bl">${label}</span><span class="bc">${costText(cost)}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+        const opt = (id, label, cost, ok, note, cls) => `<button class="buildopt${cls ? ' ' + cls : ''}" id="${id}"${ok ? '' : ' disabled'}><span class="bl">${label}</span><span class="bc">${costText(cost)}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+        const devCls = !g.devLeft ? 'deck-empty' : g.devLeft <= 3 ? 'deck-low' : '';
+        const devNote = !g.devLeft ? 'Deck empty — no more left' : !has(COST.dev) ? 'Need sheep, wheat and ore' : g.devLeft <= 3 ? `Only ${g.devLeft} left in the deck` : `${g.devLeft} left in the deck`;
         h = `${close}<h3>Build</h3>` +
           opt('b-road', '🛤️ Road', COST.road, (L.roads || []).length > 0, !has(COST.road) ? 'Need wood + brick' : !(L.roads || []).length ? 'No open spots' : `${m && g.players[m.seat].pieces.roads} left`) +
           opt('b-set', '🏠 Settlement', COST.settlement, (L.settlements || []).length > 0, !has(COST.settlement) ? 'Need wood, brick, sheep, wheat' : !(L.settlements || []).length ? 'No legal spot yet: extend a road' : '+1 point') +
           opt('b-city', '🏙️ City', COST.city, (L.cities || []).length > 0, !has(COST.city) ? 'Need 2 wheat + 3 ore' : '+1 more point, double production') +
-          opt('b-dev', '🃏 Development card', COST.dev, !!L.canBuyDev, g.devLeft ? `${g.devLeft} left in the deck` : 'Deck is empty');
+          opt('b-dev', '🃏 Development card', COST.dev, !!L.canBuyDev, devNote, devCls);
         break;
       }
       case 'trade': {
         const tab = d.tab;
         h = `${close}<h3>Trade</h3><div class="tabs"><button id="t-bank" class="${tab === 'bank' ? 'on' : ''}">🏦 Bank & harbors</button><button id="t-ply" class="${tab === 'players' ? 'on' : ''}">👥 Players</button></div>`;
         if (tab === 'bank') {
-          h += '<p class="note">Give</p><div class="pickrow">' + RES.map(r => `<button class="pick${d.bgive === r ? ' on' : ''}" data-bg="${r}"${m.hand[r] >= m.ratios[r] ? '' : ' disabled'}>${A.RES_EMOJI[r]}<small>${m.ratios[r]}:1</small></button>`).join('') + '</div>';
-          h += '<p class="note">Get</p><div class="pickrow">' + RES.map(r => `<button class="pick${d.bget === r ? ' on' : ''}" data-bt="${r}"${g.bank[r] > 0 && r !== d.bgive ? '' : ' disabled'}>${A.RES_EMOJI[r]}<small>${g.bank[r]}</small></button>`).join('') + '</div>';
+          h += '<p class="note">Give</p><div class="pickrow">' + RES.map(r => `<button class="pick${d.bgive === r ? ' on' : ''}" data-bg="${r}"${m.hand[r] >= m.ratios[r] ? '' : ' disabled'}>${A.mark(r, 30)}<small>${m.ratios[r]}:1</small></button>`).join('') + '</div>';
+          h += '<p class="note">Get</p><div class="pickrow">' + RES.map(r => `<button class="pick${d.bget === r ? ' on' : ''}" data-bt="${r}"${g.bank[r] > 0 && r !== d.bgive ? '' : ' disabled'}>${A.mark(r, 30)}<small>${g.bank[r]}</small></button>`).join('') + '</div>';
           const ok = d.bgive && d.bget && d.bgive !== d.bget && m.hand[d.bgive] >= m.ratios[d.bgive];
-          h += `<button class="big primary" id="t-bdo"${ok ? '' : ' disabled'}>${ok ? `Trade ${m.ratios[d.bgive]} ${A.RES_EMOJI[d.bgive]} for 1 ${A.RES_EMOJI[d.bget]}` : 'Pick what to give and get'}</button>`;
+          h += `<button class="big primary" id="t-bdo"${ok ? '' : ' disabled'}>${ok ? `Trade ${m.ratios[d.bgive]} ${A.mark(d.bgive, 22)} for 1 ${A.mark(d.bget, 22)}` : 'Pick what to give and get'}</button>`;
         } else {
           h += '<p class="note">You give</p>' + stepper('give', d.give, m.hand) + '<p class="note">You want</p>' + stepper('want', d.want);
           const ok = RES.some(r => d.give[r]) && RES.some(r => d.want[r]) && !RES.some(r => d.give[r] && d.want[r]);
@@ -833,7 +1009,7 @@
         const counts = {};
         for (const c of (m ? m.dev : [])) { const k = c.type + (c.fresh ? ':new' : ''); counts[k] = (counts[k] || 0) + 1; }
         h = `${close}<h3>Your development cards</h3>`;
-        if (!m || !m.dev.length) h += '<p class="note">No cards yet. Build one for 🐑🌾🪨.</p>';
+        if (!m || !m.dev.length) h += '<p class="note">No cards yet. Build one for ' + A.mark('sheep', 18) + A.mark('wheat', 18) + A.mark('ore', 18) + '.</p>';
         for (const [k, n] of Object.entries(counts)) {
           const [type, fresh] = k.split(':');
           const info = DEV[type];
@@ -842,9 +1018,9 @@
             (type === 'vp' ? '' : `<button class="primary small" data-play="${type}"${can ? '' : ' disabled'}>Play</button>`) + '</div>';
         }
         if (m && m.devPlayed) h += '<p class="note">You already played a card this turn.</p>';
-        if (d.picking === 'yearOfPlenty') h += `<div class="picker"><p>Pick 2 resources: ${d.pick.map(r => A.RES_EMOJI[r]).join(' ')}</p><div class="pickrow">${RES.map(r => `<button class="pick" data-yp="${r}"${g.bank[r] > d.pick.filter(x => x === r).length ? '' : ' disabled'}>${A.RES_EMOJI[r]}</button>`).join('')}</div>` +
+        if (d.picking === 'yearOfPlenty') h += `<div class="picker"><p>Pick 2 resources: ${d.pick.map(r => A.mark(r, 22)).join(' ')}</p><div class="pickrow">${RES.map(r => `<button class="pick" data-yp="${r}"${g.bank[r] > d.pick.filter(x => x === r).length ? '' : ' disabled'}>${A.mark(r, 30)}</button>`).join('')}</div>` +
           `<button class="big primary" id="yp-go"${d.pick.length === 2 ? '' : ' disabled'}>Take them</button></div>`;
-        if (d.picking === 'monopoly') h += `<div class="picker"><p>Pick a resource to take from everyone:</p><div class="pickrow">${RES.map(r => `<button class="pick" data-mo="${r}">${A.RES_EMOJI[r]}</button>`).join('')}</div></div>`;
+        if (d.picking === 'monopoly') h += `<div class="picker"><p>Pick a resource to take from everyone:</p><div class="pickrow">${RES.map(r => `<button class="pick" data-mo="${r}">${A.mark(r, 30)}</button>`).join('')}</div></div>`;
         break;
       }
       case 'discard': {

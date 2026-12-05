@@ -63,7 +63,9 @@
     <main class="col col-main">
     <div class="status-row"><div id="status" class="status"></div><button id="btn-snd" class="icon-btn snd-ui" aria-label="Sound settings">🔊</button><button id="btn-help" class="icon-btn" aria-label="How to play">❓</button></div>
     <div id="board-wrap" class="board-wrap">
+      <svg id="board-fx" class="board-fx" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+      <svg id="board-life" class="board-life" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <div class="zoom">
         <button id="z-in" aria-label="Zoom in">+</button>
         <button id="z-out" aria-label="Zoom out">−</button>
@@ -71,6 +73,7 @@
       </div>
       <div id="dice" class="dice"></div>
       <button id="btn-log" class="log-btn" aria-label="Game log">📜</button>
+      <div id="dev-deck" class="dev-deck hidden" aria-live="polite"></div>
       <div id="toast" class="toast"></div>
       <div id="banner" class="banner" aria-live="polite"></div>
       <div id="bigdice" class="bigdice" aria-hidden="true"></div>
@@ -103,6 +106,7 @@
     </footer>
   </section>
 
+  <div id="steal-fly" class="steal-fly hidden" aria-hidden="true"></div>
   <div id="sheet-bg" class="sheet-bg hidden"></div>
   <div id="sheet" class="sheet hidden" role="dialog"></div>
 </div>

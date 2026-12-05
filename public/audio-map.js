@@ -42,9 +42,15 @@
       }
       case 'devBuy': return [{ sound: 'dev_buy', at: 0, vol: mine(ev.seat) ? 1 : 0.7 }];
       case 'devPlay': return [{ sound: 'dev_buy', at: 0, vol: 0.9 }];
+      // File names are swapped on purpose: bandit.mp3 is the sting for a 7 / Knight,
+      // knight.mp3 is the footsteps+impact for the bandit actually moving. See AUDIO-CREDITS.md.
       case 'knight': return [{ sound: 'bandit', at: 0, vol: 1 }];
       case 'bandit': return [{ sound: 'knight', at: 0, vol: 1 }];
-      case 'steal': return [{ sound: 'steal', at: 0.15, vol: (mine(ev.to) || mine(ev.from)) ? 1 : 0.65 }];
+      case 'steal':
+        // Monopoly also arrives as k:'steal', but the thief sound and animation are only for a stolen card.
+        if (ev.card === 'monopoly' || ev.from == null) return [{ sound: 'dev_buy', at: 0, vol: 0.9 }];
+        return [{ sound: 'steal', at: 0.15, vol: (mine(ev.to) || mine(ev.from)) ? 1 : 0.65 }];
+      case 'devEmpty': return [];
       case 'discard': return [{ sound: 'discard', at: 0, vol: mine(ev.seat) ? 0.9 : 0.6 }];
       case 'tradeOffer': return [{ sound: 'trade_offer', at: 0, vol: mine(ev.seat) ? 0.7 : 1 }];
       case 'tradeDecline': return mine(ev.to) ? [{ sound: 'trade_decline', at: 0, vol: 1 }] : [];

@@ -337,6 +337,23 @@ test('trading: 4:1 bank, 3:1 and 2:1 ports, player trades need an accept + confi
   throwsRule(() => E.apply(s, 0, { type: 'bankTrade', give: 'wheat', get: 'ore' }), /right now/);
 });
 
+test('dev deck: visible count, last card is announced, then buying is refused', () => {
+  const s = mainGame(3);
+  assert.equal(s.devDeck.length, 25);
+  assert.equal(E.viewFor(s, 0).devLeft, 25);
+  s.devDeck.splice(0, s.devDeck.length - 1); // one card left
+  assert.equal(E.viewFor(s, 1).devLeft, 1);
+  give(s, 0, { sheep: 1, wheat: 1, ore: 1 });
+  E.apply(s, 0, { type: 'buyDev' });
+  assert.equal(s.devDeck.length, 0);
+  assert.equal(E.viewFor(s, 2).devLeft, 0);
+  assert.ok(s.log.some(l => l.text === 'The last development card was bought, no more left.'));
+  assert.ok(s.events.some(e => e.k === 'devEmpty'));
+  assert.equal(E.viewFor(s, 0).legal.canBuyDev, false);
+  give(s, 0, { sheep: 1, wheat: 1, ore: 1 });
+  throwsRule(() => E.apply(s, 0, { type: 'buyDev' }), /No development cards left/);
+});
+
 test('win: reaching 10 on your turn ends the game; hidden VP cards count', () => {
   const s = mainGame(3);
   const spots = [0, 7, 14, 21, 28, 35, 42, 49];

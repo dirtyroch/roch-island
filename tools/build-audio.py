@@ -3,7 +3,7 @@
 Usage:
   python3 tools/build-audio.py <sources-dir> [out-dir]
   python3 tools/build-audio.py --music <music-dir> [out-dir]
-<sources-dir> holds: k/ (Kenney ogg files), oga/ (OpenGameArt files), acc/sfx/ (Vehicle's accessory pack wavs).
+<sources-dir> holds: k/ (Kenney ogg files), oga/ (OpenGameArt files, including rustling.ogg), acc/sfx/ (Vehicle's accessory pack wavs), fs/coinbag.mp3 (tomf_ coinBag).
 <music-dir> holds the official CC0 loop WAVs, plus game/ (in-game themes) and sfx/ (start stinger sources).
 Only trims, fades, gain, layering, a simple pitch shift, a seamless wave loop, and
 loudness-matched music encodes are applied. No synthesis.
@@ -191,7 +191,7 @@ save('discard', mix((fade(clip(K('card-place-2'), 0, 0.4), 0.001, 0.08), 0, 0), 
 # bandit and knight
 save('bandit', mix((fade(K('impactSoft_heavy_002'), 0.001, 0.1), 0, 0), (fade(clip(pitch(K('impactBell_heavy_000'), 0.6), 0, 1.6), 0.005, 0.5), 0.05, -8)))
 save('knight', mix((fade(K('impactSoft_heavy_000'), 0.001, 0.1), 0, 0), (fade(clip(pitch(K('impactBell_heavy_003'), 0.75), 0, 1.0), 0.005, 0.4), 0.0, -7), (fade(K('footstep_wood_001'), 0.001, 0.08), 0.5, -4)))
-save('steal', mix((fade(clip(K('card-shove-1'), 0, 0.6), 0.001, 0.1), 0, -2), (fade(clip(A('keys-rattle-02'), 0, 0.7), 0.002, 0.15), 0.15, -6)))
+save('steal', mix((fade(clip(load('oga/rustling.ogg'), 7.12, 7.70), 0.003, 0.12), 0, 0), (fade(clip(load('fs/coinbag.mp3'), 0, 0.51), 0.001, 0.08), 0.18, -1)))
 
 # trading
 save('trade_offer', mix((fade(clip(K('chips-handle-2'), 0, 0.5), 0.001, 0.1), 0, 0), (fade(K('chip-lay-1'), 0.001, 0.05), 0.35, -3)))

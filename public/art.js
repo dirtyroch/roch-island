@@ -4,6 +4,9 @@
   const S = 100;
   const R3 = Math.sqrt(3);
   const COLORS = { wood: '#3c7a3a', sheep: '#93c256', wheat: '#e8b74a', brick: '#c2623c', ore: '#8b919c', desert: '#e3cd93' };
+  // Legacy emoji map. Do not use in the UI: 🪨 (U+1FAA8 ROCK, Unicode 13 / Emoji 13, 2020)
+  // renders as a white/tofu box on many Windows and older Chrome fonts. 🧱 (Unicode 11) is also
+  // missing on some systems. All in-game resource icons are drawn as inline SVG via mark()/icon().
   const RES_EMOJI = { wood: '🌲', brick: '🧱', sheep: '🐑', wheat: '🌾', ore: '🪨', any: '❔' };
   const RES_NAME = { wood: 'Wood', brick: 'Brick', sheep: 'Sheep', wheat: 'Wheat', ore: 'Ore', desert: 'Desert' };
   const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
@@ -88,11 +91,45 @@
     g += `<g transform="translate(0,1) scale(.45)">${settlement(0, 0, '#e2453c')}</g>`;
     target.innerHTML = g;
   }
+  function resArt(res) {
+    return { wood: () => tree(0, -2, 1.9), sheep: () => sheep(0, 0, 2.1), wheat: () => wheat(0, 2, 1.7), brick: () => bricks(0, 0, 1.9), ore: () => mountain(0, 2, 1.7) }[res];
+  }
+  function resInner(res) {
+    const piece = resArt(res);
+    return `<rect x="-50" y="-50" width="100" height="100" rx="24" fill="${COLORS[res] || '#c5c5c5'}" stroke="#f3e2b3" stroke-width="6"/>` + (piece ? piece() : (res === 'any' ? `<text x="0" y="18" text-anchor="middle" font-size="70" font-weight="800" fill="#2b2118">?</text>` : ''));
+  }
   // Small square resource badge for diagrams (original drawing, centred on x,y, size px wide).
   function icon(res, x, y, size) {
     const k = (size || 40) / 100;
-    const piece = { wood: () => tree(0, -2, 1.9), sheep: () => sheep(0, 0, 2.1), wheat: () => wheat(0, 2, 1.7), brick: () => bricks(0, 0, 1.9), ore: () => mountain(0, 2, 1.7) }[res];
-    return `<g transform="translate(${x},${y}) scale(${k})"><rect x="-50" y="-50" width="100" height="100" rx="24" fill="${COLORS[res]}" stroke="#f3e2b3" stroke-width="6"/>` + (piece ? piece() : '') + '</g>';
+    return `<g transform="translate(${x},${y}) scale(${k})">${resInner(res)}</g>`;
   }
-  window.ART = { icon, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
+  // Self-contained inline SVG for HTML (hand, costs, bank, trade, banners). No emoji fonts.
+  function mark(res, size) {
+    size = size || 22;
+    const label = RES_NAME[res] || (res === 'any' ? 'Any' : String(res));
+    return `<svg class="res-mark res-${res}" width="${size}" height="${size}" viewBox="-50 -50 100 100" aria-label="${label}" focusable="false" xmlns="http://www.w3.org/2000/svg">${resInner(res)}</svg>`;
+  }
+  // Same badge as a <g> for use inside the board SVG (ports, etc.).
+  function markGroup(res, x, y, size) {
+    const k = (size || 22) / 100;
+    return `<g class="res-mark" transform="translate(${x},${y}) scale(${k})">${resInner(res)}</g>`;
+  }
+  function villager(x, y, color, job, seed) {
+    const j = job || 'walk';
+    const delay = (((seed || 0) * 17) % 100) / -20;
+    let tool = '';
+    if (j === 'farm' || j === 'dig') tool = `<g class="tool"><line x1="3" y1="0" x2="11" y2="8" stroke="#5b3a1e" stroke-width="1.7" stroke-linecap="round"/><path d="M8,8 l6,2 l-2,5 z" fill="${j === 'farm' ? '#6b7c32' : '#a0462a'}" stroke="#1b1b1b" stroke-width=".8"/></g>`;
+    if (j === 'mine') tool = `<g class="tool"><line x1="3" y1="-1" x2="12" y2="-8" stroke="#4a4f57" stroke-width="1.7" stroke-linecap="round"/><path d="M10,-10 l6,-2 l1,5 z" fill="#6f7580" stroke="#1b1b1b" stroke-width=".8"/></g>`;
+    if (j === 'chop') tool = `<g class="tool"><line x1="3" y1="0" x2="12" y2="-7" stroke="#5b3a1e" stroke-width="1.7" stroke-linecap="round"/><rect x="10.5" y="-10" width="6.5" height="3.8" rx="0.6" fill="#8b919c" stroke="#1b1b1b" stroke-width=".8"/></g>`;
+    if (j === 'herd') tool = `<g class="tool"><line x1="3" y1="1" x2="9" y2="-8" stroke="#5b3a1e" stroke-width="1.6" stroke-linecap="round"/></g>`;
+    return `<g class="villager v-${j}" style="--pc:${color};--vdelay:${delay}s" transform="translate(${Number(x).toFixed(1)},${Number(y).toFixed(1)})" pointer-events="none">` +
+      `<circle cx="0" cy="-10" r="3.5" fill="${color}" stroke="#1b1b1b" stroke-width="1.15"/>` +
+      `<line class="vb" x1="0" y1="-6.4" x2="0" y2="3" stroke="#1b1b1b" stroke-width="1.55" stroke-linecap="round"/>` +
+      `<line class="arm a1" x1="0" y1="-4" x2="-5.2" y2="1.2" stroke="#1b1b1b" stroke-width="1.3" stroke-linecap="round"/>` +
+      `<line class="arm a2" x1="0" y1="-4" x2="5.2" y2="1.2" stroke="#1b1b1b" stroke-width="1.3" stroke-linecap="round"/>` +
+      tool +
+      `<line class="leg l1" x1="0" y1="3" x2="-3.8" y2="11" stroke="#1b1b1b" stroke-width="1.4" stroke-linecap="round"/>` +
+      `<line class="leg l2" x1="0" y1="3" x2="3.8" y2="11" stroke="#1b1b1b" stroke-width="1.4" stroke-linecap="round"/></g>`;
+  }
+  window.ART = { icon, mark, markGroup, villager, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
 })();

@@ -69,6 +69,68 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     await tap('#btn-snd'); await page.waitForSelector('#sw-sfx'); await sleep(300);
     await shot('08-settings');
     await page.keyboard.press('Escape'); await sleep(250);
+    // empty-deck badge + Build sheet "Deck empty" state
+    room.game.devDeck = [];
+    room.game.current = 0; room.game.step = 'main'; room.game.phase = 'main'; room.game.pending = null; room.game.winner = null;
+    srv.refresh(code);
+    await page.waitForSelector('#a-build', { timeout: 5000 });
+    await sleep(250);
+    await tap('#a-build');
+    await page.waitForSelector('#b-dev');
+    await sleep(300);
+    await shot('10-deck-empty');
+    await page.keyboard.press('Escape'); await sleep(200);
+    // mid-steal: bandit grabs, a face-down card flies between player boxes
+    await page.evaluate(() => { if (window.__playSteal) window.__playSteal(1, 0); });
+    await sleep(700);
+    await shot('11-steal');
+    await sleep(400);
+    // Ore/resource icon proof: block emoji fonts so 🪨 would tofu, SVG marks still draw.
+    if (w >= 1366 || w <= 420) {
+      await page.evaluate(() => {
+        const style = document.createElement('style');
+        style.id = 'no-emoji-fonts';
+        style.textContent = '@font-face{font-family:"NoEmoji";src:local("DejaVu Sans"),local("Liberation Sans"),local("Nimbus Sans")}html,body,#app,button,span,b,small,text,#icon-proof{font-family:"NoEmoji","DejaVu Sans",sans-serif !important}';
+        document.head.appendChild(style);
+        const d = document.createElement('div');
+        d.id = 'icon-proof';
+        d.setAttribute('style', 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:200;background:#fff8ec;color:#22303a;padding:18px 20px;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.4);width:min(560px,94vw)');
+        d.innerHTML = '<div style="font-weight:800;margin-bottom:6px">Before: system emoji (fonts blocked)</div>' +
+          '<div id="emoji-row" style="display:flex;justify-content:space-between;font-size:36px;line-height:1.2;margin:6px 0 14px">' +
+          '<span>🌲</span><span>🧱</span><span>🐑</span><span>🌾</span><span>🪨</span></div>' +
+          '<div style="font-weight:800;margin-bottom:6px">After: inline SVG (no emoji font)</div>' +
+          '<div id="svg-row" style="display:flex;justify-content:space-between;align-items:flex-end"></div>' +
+          '<div style="display:flex;justify-content:space-between;margin-top:4px;font-size:12px;font-weight:700"><span>wood</span><span>brick</span><span>sheep</span><span>wheat</span><span>ore</span></div>';
+        document.body.appendChild(d);
+        const row = d.querySelector('#svg-row');
+        for (const r of ['wood', 'brick', 'sheep', 'wheat', 'ore']) {
+          const wrap = document.createElement('span');
+          wrap.innerHTML = window.ART.mark(r, 44);
+          row.appendChild(wrap);
+        }
+      });
+      await sleep(250);
+      await shot('12-ore-icons');
+      await page.evaluate(() => { const d = document.getElementById('icon-proof'); if (d) d.remove(); });
+      await shot('13-hand-no-emoji-fonts');
+    }
+    if (w <= 420) {
+      const fps = await page.evaluate(async () => {
+        const times = [];
+        let last = performance.now();
+        const start = last;
+        await new Promise(r => {
+          let n = 0;
+          function tick(t) { times.push(t - last); last = t; if (++n >= 90 || t - start > 2500) r(); else requestAnimationFrame(tick); }
+          requestAnimationFrame(tick);
+          setTimeout(r, 2600);
+        });
+        if (!times.length) return { fps: 0, avgMs: 0, maxMs: 0, note: 'no-frames' };
+        const avg = times.reduce((a, b) => a + b, 0) / times.length;
+        return { fps: Math.round(10000 / avg) / 10, avgMs: Math.round(avg * 100) / 100, maxMs: Math.round(Math.max(...times) * 100) / 100 };
+      });
+      console.log(tag + ' mid-tier phone fps', JSON.stringify(fps));
+    }
     // results screen
     room.game.phase = 'over'; room.game.winner = 0; srv.refresh(code);
     await page.waitForSelector('#sheet:not(.hidden) .final', { timeout: 5000 }); await sleep(300);

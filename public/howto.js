@@ -175,7 +175,7 @@
         ];
         return `<ul class="hw-list">${rows.map(([n, d, ic]) => `<li><svg viewBox="0 0 44 48" width="44" height="48" aria-hidden="true">${ic}</svg><div><b>${n}</b><span>${d}</span></div></li>`).join('')}</ul>`;
       },
-      text: ['Buy a card with sheep, wheat and ore. You can’t play it the turn you buy it, and you can play <b>one per turn</b>. (You can play a Knight before you roll.)'],
+      text: ['Buy a card with sheep, wheat and ore. There are 25 cards in the deck; when they’re gone, no one can buy more. You can’t play it the turn you buy it, and you can play <b>one per turn</b>. (You can play a Knight before you roll.)'],
     },
     {
       title: 'Trading', color: '#dff1f7',

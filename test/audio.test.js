@@ -53,6 +53,8 @@ test('event mapping: every required game moment has a sound', () => {
   assert.deepEqual(first({ k: 'seven' }), ['bandit']);
   assert.deepEqual(first({ k: 'bandit', seat: 1 }), ['knight']);
   assert.deepEqual(first({ k: 'steal', from: 1, to: 2 }), ['steal']);
+  assert.deepEqual(first({ k: 'steal', from: null, to: 2, card: 'monopoly', res: 'ore', n: 3 }), ['dev_buy'], 'Monopoly is not the thief sound');
+  assert.deepEqual(first({ k: 'devEmpty' }), []);
   assert.deepEqual(first({ k: 'discard', seat: 1 }), ['discard']);
   assert.deepEqual(first({ k: 'tradeOffer', seat: 1 }), ['trade_offer']);
   assert.deepEqual(first({ k: 'tradeDone', seat: 1, with: 2 }), ['trade_accept']);

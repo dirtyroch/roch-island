@@ -21,6 +21,8 @@ tracks are about 4.7 MB together (stereo mp3, 80 kbps). All audio stays under 5 
 | **RandomMind**: medieval folk, tavern, battle, exploration, harvest, and victory themes | OpenGameArt pages listed under Music below | CC0 1.0 |
 | **StarNinjas**: recorded sword attacks/clashes (two knives) and a mixed crowd/army shout | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes , https://opengameart.org/content/crowd-shoutingspeaking-ambience | CC0 1.0 |
 | **Eldritch Grim**: "War Horns" (suspenseful horn call) | https://opengameart.org/content/war-horns | CC0 1.0 |
+| **Iochi Glaucus**: "Fabric Rustling" (recorded a leg warmer rustling) | https://opengameart.org/content/fabric-rustling | CC0 1.0 |
+| **tomf_**: "coinBag" (recorded picking up a small leather bag of coins and glass beads) | https://freesound.org/people/tomf_/sounds/121990/ | CC0 1.0 |
 
 ## Per file
 
@@ -39,7 +41,7 @@ tracks are about 4.7 MB together (stereo mp3, 80 kbps). All audio stays under 5 
 | `discard.mp3` | A player discards after a 7 | Kenney card-place-1/2, card-fan-1 |
 | `bandit.mp3` | A 7 is rolled, or a Knight is played | Kenney impactSoft_heavy_002, impactBell_heavy_000 (pitched down) |
 | `knight.mp3` | The bandit is moved | Kenney impactSoft_heavy_000, impactBell_heavy_003 (pitched down), footstep_wood_001 |
-| `steal.mp3` | A card is stolen | Kenney card-shove-1 + Vehicle keys-rattle-02 |
+| `steal.mp3` | The bandit steals a card (not Monopoly) | Iochi Glaucus fabric rustle (clip 7.12–7.70s) + tomf_ coinBag pouch snatch |
 | `trade_offer.mp3` | A trade is offered | Kenney chips-handle-2, chip-lay-1 |
 | `trade_accept.mp3` | A trade is made | Kenney chips-collide-1 + Vehicle coinflip-03 |
 | `trade_decline.mp3` | Someone declines your offer | Vehicle wood-bowl-put-wood-08 + Kenney impactSoft_medium_001 (pitched down) |
@@ -93,7 +95,7 @@ Each file was checked by RMS level (active parts sit at about -21 dB so nothing 
 broadband noise bursts for impacts and dice, harmonic lines for the sheep and fanfares, and a continuous low-mid
 wash for the waves. No synthesized tones are used.
 Rebuild effects: `python3 tools/build-audio.py <sources-dir>` (needs ffmpeg, numpy, scipy). `<sources-dir>` holds the original files
-from the sources above in `k/`, `oga/`, and `acc/sfx/`.
+from the sources above in `k/`, `oga/`, `acc/sfx/`, and `fs/` (tomf_ coinBag).
 Rebuild all music: `python3 tools/build-audio.py --music <music-dir>`. Rebuild only in-game themes and the start stinger:
 `python3 tools/build-audio.py --game <music-dir>`. `<music-dir>` holds the official lobby loop WAVs, `game/` (Battle,
 Exploration, Harvest Season, Victory Theme), and `sfx/` (war_horns.mp3, crowd_shouting.ogg, sword_clash.*.ogg, sword.*.ogg).
