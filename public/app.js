@@ -458,12 +458,13 @@
       Array.from({ length: Math.max(0, (r.seats.length >= 4 ? MAX_SEATS : 4) - r.seats.length) }, () => '<li class="empty">Open seat</li>').join('');
     $('seat-list').querySelectorAll('button.x').forEach(b => { b.onclick = () => socket.emit('removeSeat', { seat: Number(b.dataset.seat) }); });
     $('host-tools').classList.toggle('hidden', !host);
-    // 5-6 seats on a wide screen: the buddy picker moves under the QR code so the lobby still fits
-    // without scrolling. Phones keep the single column.
+    $('lobby').classList.toggle('many', r.seats.length >= 5);
+    // On a wide screen the buddy picker sits under the QR code so the player list and Start stay on screen.
+    // Phones keep the single column; the lobby scrolls if it still does not fit, starting at the room code.
     const wide = window.matchMedia && window.matchMedia('(min-width: 900px) and (min-height: 540px)').matches;
     const bud = $('buddy'), left = document.querySelector('.lc-left'), right = document.querySelector('.lc-right');
     if (bud && left && right) {
-      const want = wide && r.seats.length >= 5 ? left : right;
+      const want = wide ? left : right;
       if (bud.parentNode !== want) { if (want === left) left.appendChild(bud); else right.insertBefore(bud, right.firstChild); }
     }
     renderBuddyPicker(r);

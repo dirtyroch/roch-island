@@ -18,9 +18,9 @@ button.link { background: none; box-shadow: none; color: #fff; text-decoration: 
 .screen { min-height: 100dvh; }
 
 /* home + lobby */
-#home, #lobby { display: flex; align-items: center; justify-content: center; padding: 20px 16px calc(20px + var(--safe-b));
-  background: radial-gradient(circle at 50% 30%, #3a9cc0, #1d5f80 70%); }
-.home-card, .lobby-card { width: 100%; max-width: 420px; text-align: center; color: #fff; }
+#home, #lobby { display: flex; justify-content: center; padding: 20px 16px calc(20px + var(--safe-b));
+  background: radial-gradient(circle at 50% 30%, #3a9cc0, #1d5f80 70%); height: 100dvh; max-height: 100dvh; overflow-y: auto; }
+.home-card, .lobby-card { width: 100%; max-width: 420px; text-align: center; color: #fff; margin-block: auto; }
 .logo svg { width: 132px; height: 132px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
 h1 { font-size: 2.6rem; margin: 4px 0; letter-spacing: .5px; text-shadow: 0 3px 0 rgba(0,0,0,.25); }
 .tag { margin: 0 0 18px; opacity: .92; line-height: 1.4; }
@@ -67,6 +67,18 @@ button.avatar.big:hover { transform: rotate(-8deg) scale(1.05); }
 .pill.warn { background: #ffd8a8; }
 .x { min-height: 40px; width: 40px; padding: 0; background: #eee; }
 .note { opacity: .85; font-size: .95rem; }
+
+/* 5-6 seats: a taller card. Keep the room code on screen; tighten so a 1366x768 laptop still shows it. */
+#lobby.many .room-code { font-size: 2.6rem; letter-spacing: 8px; }
+#lobby.many .qr { width: 110px; height: 110px; }
+#lobby.many .buddy-card { padding: 8px 10px 10px; margin-bottom: 8px; }
+#lobby.many .avatar.big { width: 68px; height: 68px; font-size: 2.2rem; }
+#lobby.many .buddy-row { gap: 10px; margin-bottom: 8px; }
+#lobby.many .emoji-picker { gap: 4px; }
+#lobby.many .seat-list li { min-height: 46px; padding: 6px 8px; margin: 4px 0; }
+#lobby.many button.big { min-height: 48px; margin: 4px 0; }
+#lobby.many .note { margin: 6px 0; }
+
 .home-toast { position: fixed; left: 50%; top: calc(14px + var(--safe-t)); transform: translate(-50%, -150%); background: #fff; color: var(--ink); padding: 12px 16px; border-radius: 14px; font-weight: 700; transition: transform .25s; z-index: 50; max-width: 90vw; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .home-toast.show { transform: translate(-50%, 0); }
 
@@ -321,6 +333,11 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
   .lc-left, .lc-right { display: block; min-width: 0; }
   .qr { width: 190px; height: 190px; }
   .lc-right h2 { margin-top: 0; }
+  #lobby.many { padding: 16px 32px; }
+  #lobby.many .lobby-card { padding: 16px 28px; gap: 6px 28px; }
+  #lobby.many .qr { width: 128px; height: 128px; }
+  #lobby.many .room-code { font-size: 2.5rem; }
+  #lobby.many .lc-left .buddy-card { margin-top: 10px; }
 
   /* game */
   #game { display: grid; grid-template-columns: minmax(220px, 290px) minmax(0, 1fr) minmax(270px, 330px); gap: 14px; width: 100%; max-width: 1780px; min-height: 0; height: min(100dvh, 1080px);
@@ -390,6 +407,18 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 @media (min-width: 900px) and (min-height: 540px) and (max-width: 1150px) {
   #game { grid-template-columns: 200px minmax(0, 1fr) 250px; gap: 10px; padding: 10px; }
   .pname { font-size: .95rem; }
+}
+
+@media (min-width: 900px) and (min-height: 540px) and (max-height: 860px) {
+  #home, #lobby { padding: 14px 20px; }
+  .lobby-card { padding: 18px 28px; }
+  .qr { width: 150px; height: 150px; }
+  #lobby.many { padding: 12px 20px; }
+  #lobby.many .lobby-card { padding: 14px 24px; }
+  #lobby.many .room-code { font-size: 2.2rem; letter-spacing: 6px; }
+  #lobby.many .qr { width: 112px; height: 112px; margin: 4px auto; }
+  #lobby.many .avatar.big { width: 60px; height: 60px; font-size: 2rem; }
+  #lobby.many button.big { min-height: 46px; }
 }
 @media (min-width: 900px) and (min-height: 540px) and (max-height: 700px) {
   .col-left .pchip { min-height: 58px; padding: 6px 10px; }

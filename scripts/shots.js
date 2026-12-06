@@ -42,6 +42,7 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     await page.waitForSelector('#lobby:not(.hidden)');
     const code = await page.$eval('#room-code', e => e.textContent);
     for (let i = 0; i < SEATS - 1; i++) { await tap('#btn-bot'); await sleep(60); }
+    await page.evaluate(() => { document.getElementById('lobby').scrollTop = 0; });
     await sleep(200);
     await shot('02-lobby');
     await tap('#btn-rules2'); await page.waitForSelector('#howto:not(.hidden)'); await sleep(500);
