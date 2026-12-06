@@ -265,17 +265,17 @@ test('player: background music starts after unlock, rotates tracks, and stops cl
   assert.doesNotThrow(() => a.play('game_start'));
 });
 
-test('how to play: 15 original cards, no mention of any other game name', () => {
+test('how to play: 16 original cards, no mention of any other game name', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'howto.js'), 'utf8');
   const sandbox = { window: {} };
   new Function('window', fs.readFileSync(path.join(__dirname, '..', 'public', 'art.js'), 'utf8'))(sandbox.window);
   new Function('window', src)(sandbox.window);
   const H = sandbox.window.HOWTO;
-  assert.equal(H.count, 15);
-  assert.equal(H.titles.length, 15);
+  assert.equal(H.count, 16);
+  assert.equal(H.titles.length, 16);
   const html = H.render();
-  assert.equal((html.match(/class="hw-card/g) || []).length, 15);
+  assert.equal((html.match(/class="hw-card/g) || []).length, 16);
   assert.ok((html.match(/<svg/g) || []).length >= 13, 'cards carry inline diagrams');
   assert.ok(!/catan|settlers/i.test(html), 'must not name the original game');
-  for (const must of ['10 points', 'Roll', '7', 'Longest Road', 'Largest Army', 'harbor', 'gap of two']) assert.ok(html.includes(must), must);
+  for (const must of ['10 points', 'Roll', '7', 'Longest Road', 'Largest Army', 'harbor', 'gap of two', 'partner turn', '30 tiles']) assert.ok(html.includes(must), must);
 });

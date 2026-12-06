@@ -96,3 +96,44 @@ test('ART.wave look is unchanged: 3 separate curls, two lines, #eef4f8', () => {
   const paths = [...fn.matchAll(/`([^`]+)`/g)].map(x => x[1]).filter(s => s.startsWith('M'));
   assert.equal(paths.length, 6, '3 crests + flick + 2 under-lines');
 });
+
+// ---- the big 5-6 player island (30 tiles, 11 harbors) ----
+const { GEO6 } = require('../lib/board');
+const E = require('../lib/engine');
+test('big island sand shape: covers every tile corner with the classic margins, and the classic shape is unchanged', () => {
+  const big = WAVE.layoutOf(GEO6), classic = WAVE.layoutOf(GEO);
+  assert.equal(big.name, 'big'); assert.equal(classic.name, 'classic'); assert.equal(classic.sand, WAVE.SAND_R);
+  for (const v of GEO6.vertices) assert.ok(WAVE.inFlatTopHex(v.x * 100, v.y * 100, WAVE.grow(big.sand, -20)), 'corner well inside the sand');
+  // the same gap between the outermost tile corner and the sand edge as the classic island
+  const gap = (geo, sand) => Math.min(...geo.vertices.map(v => { const x = Math.abs(v.x * 100), y = Math.abs(v.y * 100), z = WAVE.sandOf(sand); return Math.min(z.yt - y, (z.xv - (x + y / Math.sqrt(3))) * Math.sqrt(3) / 2); }));
+  assert.ok(Math.abs(gap(GEO6, big.sand) - gap(GEO, classic.sand)) < 0.5, 'same sand margin');
+  // fit and pan include every harbor and keep the classic proportions of margin
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = E.newGame(Array.from({ length: 6 }, (_, i) => ({ id: 'p' + i, name: 'P', color: i })), seed);
+    for (const p of WAVE.portGeometry(GEO6, g.board.ports)) {
+      assert.ok(p.px - 33 >= big.fit.x && p.px + 33 <= big.fit.x + big.fit.w, 'harbor inside the fit box');
+      assert.ok(p.py - 33 >= big.fit.y && p.py + 33 <= big.fit.y + big.fit.h, 'harbor inside the fit box');
+    }
+  }
+});
+for (const [rw, rh] of WRAPS) {
+  test(`big island ocean ${rw}x${rh}: no overlaps (15% gap), off sand/harbors/tokens, no big empty water`, () => {
+    const bounds = WAVE.reachableBounds(rw, rh, GEO6);
+    const small = WAVE.reachableBounds(rw, rh);
+    assert.ok(bounds.x1 >= small.x1 && bounds.y1 >= small.y1, 'the bigger island reaches more ocean');
+    for (const seed of [1, 2, 3]) {
+      const g = E.newGame(Array.from({ length: seed % 2 ? 5 : 6 }, (_, i) => ({ id: 'p' + i, name: 'P', color: i })), seed * 977);
+      const spots = WAVE.placeOcean(GEO6, g.board.ports, bounds);
+      assert.ok(spots.length >= 150, 'the ocean needs many waves, got ' + spots.length);
+      const boxes = spots.map(s => WAVE.sweptBox(s.x, s.y, m));
+      let bad = 0;
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const q = WAVE.boxGap(boxes[i], boxes[j]); if (q.intersects || q.sep < m.margin) bad++; }
+      assert.equal(bad, 0, 'overlapping or too-close pairs');
+      const report = WAVE.checkLayout(spots.filter(s => Math.abs(s.x) < 950 && Math.abs(s.y) < 950), GEO6, g.board.ports);
+      assert.deepEqual(report.forbidden.filter(f => !(f.reasons.length === 1 && f.reasons[0] === 'board-edge')), [], 'a wave touches sand, a harbor, a pier, a token, or the robber');
+      const e = WAVE.largestEmptyWater(boxes, { x0: bounds.x0 + 200, x1: bounds.x1 - 200, y0: bounds.y0 + 200, y1: bounds.y1 - 200 }, WAVE.portGeometry(GEO6, g.board.ports), 16, GEO6);
+      assert.ok(e.r <= WAVE.MAX_EMPTY_R, `largest empty water radius ${e.r.toFixed(0)} at ${e.x},${e.y} exceeds ${WAVE.MAX_EMPTY_R}`);
+      assert.equal(new Set(spots.map(s => s.cls)).size, 3, 'keep the staggered bob groups');
+    }
+  });
+}

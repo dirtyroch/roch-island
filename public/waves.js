@@ -24,6 +24,32 @@
   const GRID = 4;
   const EXTRA_SEP = 10;        // extra gap beyond the required 15% motif-height margin
   const PORT_SLOTS = [0, 3, 7, 10, 13, 17, 20, 23, 27];
+  const PORT_SLOTS_BIG = [0, 3, 7, 10, 14, 17, 21, 24, 28, 31, 35];
+  // The sand is a flat-top hexagon: |y| <= yt and |x| + |y|/sqrt3 <= xv. The classic island is a
+  // regular one (radius 505). The big 5-6 player island (rows 3-4-5-6-5-4-3) keeps the same top
+  // edge and the same margins around the outer tiles, so it is 87 units wider each side and
+  // 150 taller each side. fit/pan mirror app.js fitBoard() and clampVB() for each island.
+  const LAYOUTS = {
+    classic: {
+      name: 'classic', sand: 505,
+      fit: { x: -540, y: -500, w: 1080, h: 1000 }, pan: { x0: -600, x1: 600, y0: -560, y1: 560 }, slots: PORT_SLOTS, near: 700,
+    },
+    big: {
+      name: 'big', sand: { xv: 505 + 50 * SQRT3, yt: 505 * SQRT3 / 2 + 150 },
+      fit: { x: -630, y: -650, w: 1260, h: 1300 }, pan: { x0: -690, x1: 690, y0: -710, y1: 710 }, slots: PORT_SLOTS_BIG, near: 880,
+    },
+  };
+  function layoutOf(g) {
+    if (!g) return LAYOUTS.classic;
+    if (typeof g === 'string') return LAYOUTS[g] || LAYOUTS.classic;
+    if (g.sand && g.fit) return g;
+    if (g.layout && LAYOUTS[g.layout]) return LAYOUTS[g.layout];
+    return g.hexes && g.hexes.length > 19 ? LAYOUTS.big : LAYOUTS.classic;
+  }
+  // A number R means the regular classic-style hexagon of radius R; an object is used as is.
+  function sandOf(R) { return typeof R === 'number' ? { xv: R, yt: R * SQRT3 / 2 } : R; }
+  // Grow the sand outward by c, the same way SAND_R + c grows the regular one.
+  function grow(R, c) { if (typeof R === 'number') return R + c; return { xv: R.xv + c, yt: R.yt + c * SQRT3 / 2 }; }
   // Design-space path bbox of ART.wave() (before scale k and before stroke).
   const DESIGN = { minX: -67.48, maxX: 67.48, minY: -29.23, maxY: 29.23 };
   const STROKE = 4.32;
@@ -91,21 +117,26 @@
     return { intersects, sep, overlapX: ox, overlapY: oy };
   }
 
-  // Flat-top hex, radius = center to vertex (islandOutline).
+  // Flat-top hex (islandOutline). R is a radius (classic) or a sand shape { xv, yt }.
   function inFlatTopHex(x, y, R) {
+    const z = sandOf(R);
     const px = Math.abs(x), py = Math.abs(y);
-    if (px > R + 1e-9) return false;
-    if (py > R * SQRT3 / 2 + 1e-9) return false;
-    return px + py / SQRT3 <= R + 1e-9;
+    if (px > z.xv + 1e-9) return false;
+    if (py > z.yt + 1e-9) return false;
+    return px + py / SQRT3 <= z.xv + 1e-9;
   }
 
   function hexVertices(R) {
-    const pts = [];
-    for (let i = 0; i < 6; i++) {
-      const a = Math.PI / 180 * (60 * i);
-      pts.push({ x: Math.cos(a) * R, y: Math.sin(a) * R });
+    if (typeof R === 'number') {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 180 * (60 * i);
+        pts.push({ x: Math.cos(a) * R, y: Math.sin(a) * R });
+      }
+      return pts;
     }
-    return pts;
+    const xt = R.xv - R.yt / SQRT3;
+    return [{ x: R.xv, y: 0 }, { x: xt, y: R.yt }, { x: -xt, y: R.yt }, { x: -R.xv, y: 0 }, { x: -xt, y: -R.yt }, { x: xt, y: -R.yt }];
   }
 
   function segmentsIntersect(a, b, c, d) {
@@ -142,20 +173,21 @@
   }
 
   // Positive = how far the box sits outside the hex (min over samples). Negative = intrusion.
-  function hexClearance(b, R) {
+  function hexClearance(b, R0) {
+    const z = sandOf(R0), R = z.xv, YT = z.yt;
     let min = Infinity;
     const step = 6;
     for (let x = b.x0; x <= b.x1; x += step) {
       for (let y = b.y0; y <= b.y1; y += step) {
         const ax = Math.abs(x), ay = Math.abs(y);
-        const d = Math.min(R - (ax + ay / SQRT3), R * SQRT3 / 2 - ay, R - ax);
+        const d = Math.min(R - (ax + ay / SQRT3), YT - ay, R - ax);
         if (-d < min) min = -d;
       }
     }
     // include corners
     for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) {
       const ax = Math.abs(x), ay = Math.abs(y);
-      const d = Math.min(R - (ax + ay / SQRT3), R * SQRT3 / 2 - ay, R - ax);
+      const d = Math.min(R - (ax + ay / SQRT3), YT - ay, R - ax);
       if (-d < min) min = -d;
     }
     return min;
@@ -180,12 +212,14 @@
     return min;
   }
 
-  function edgeClearance(b) {
+  function edgeClearance(b, lay) {
+    const f = (lay || LAYOUTS.classic).fit;
+    const V = { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.h };
     return Math.min(
-      b.x0 - (VIEWBOX.x0 + EDGE_MARGIN),
-      (VIEWBOX.x1 - EDGE_MARGIN) - b.x1,
-      b.y0 - (VIEWBOX.y0 + EDGE_MARGIN),
-      (VIEWBOX.y1 - EDGE_MARGIN) - b.y1
+      b.x0 - (V.x0 + EDGE_MARGIN),
+      (V.x1 - EDGE_MARGIN) - b.x1,
+      b.y0 - (V.y0 + EDGE_MARGIN),
+      (V.y1 - EDGE_MARGIN) - b.y1
     );
   }
 
@@ -210,7 +244,7 @@
       return ports.map(p => ({ v: p.v.slice() }));
     }
     if (geo.coastal && geo.edges) {
-      return PORT_SLOTS.map(slot => {
+      return layoutOf(geo).slots.map(slot => {
         const edge = geo.edges[geo.coastal[slot]];
         return { v: edge.v.slice() };
       });
@@ -241,18 +275,19 @@
   }
 
   function clearance(b, portList, geo) {
+    const lay = layoutOf(geo);
     return Math.min(
-      edgeClearance(b),
-      hexClearance(b, SAND_R) - SAND_CLEAR,
+      edgeClearance(b, lay),
+      hexClearance(b, lay.sand) - SAND_CLEAR,
       portClearance(b, portList) - PORT_CLEAR,
       pieceClearance(b, geo) - TOKEN_CLEAR
     );
   }
 
   function forbiddenReasons(b, portList, geo) {
-    const reasons = [];
-    if (edgeClearance(b) < -1e-6) reasons.push('board-edge');
-    if (aabbHitsHex(b, SAND_R + SAND_CLEAR) || hexClearance(b, SAND_R) < SAND_CLEAR - 1e-6) reasons.push('sand');
+    const reasons = [], lay = layoutOf(geo);
+    if (edgeClearance(b, lay) < -1e-6) reasons.push('board-edge');
+    if (aabbHitsHex(b, grow(lay.sand, SAND_CLEAR)) || hexClearance(b, lay.sand) < SAND_CLEAR - 1e-6) reasons.push('sand');
     if (portClearance(b, portList) < PORT_CLEAR - 1e-6) reasons.push('port-or-pier');
     if (pieceClearance(b, geo) < TOKEN_CLEAR - 1e-6) reasons.push('token-or-robber');
     return reasons;
@@ -315,11 +350,12 @@
   function placeWaves(geo, ports) {
     const m = waveMetrics();
     const portList = portGeometry(geo, ports);
+    const lay = layoutOf(geo), f = lay.fit;
     const cands = [];
-    for (let y = VIEWBOX.y0 + 20; y <= VIEWBOX.y1 - 20; y += GRID) {
-      for (let x = VIEWBOX.x0 + 20; x <= VIEWBOX.x1 - 20; x += GRID) {
+    for (let y = f.y + 20; y <= f.y + f.h - 20; y += GRID) {
+      for (let x = f.x + 20; x <= f.x + f.w - 20; x += GRID) {
         const box = sweptBox(x, y, m);
-        if (aabbHitsHex(box, SAND_R + SAND_CLEAR)) continue;
+        if (aabbHitsHex(box, grow(lay.sand, SAND_CLEAR))) continue;
         const clear = clearance(box, portList, geo);
         if (clear >= -1e-6) cands.push({ x, y, box, clear });
       }
@@ -369,7 +405,8 @@
 
   // Every world rect the board view can show for a board-wrap of rw x rh pixels:
   // the union over zoom levels of (pan range + half the visible window).
-  function reachableBounds(rw, rh) {
+  function reachableBounds(rw, rh, layout) {
+    const lay = layoutOf(layout), FIT = lay.fit, PAN = lay.pan;
     let hx = 0, hy = 0;
     const wMin = FIT.w / ZOOM_MIN_DIV, wMax = FIT.w * ZOOM_MAX_MUL;
     for (let i = 0; i <= 16; i++) {
@@ -390,9 +427,10 @@
   function oceanForbidden(b, portList, geo) {
     // Waves, with bob, stay off the sand, ports, piers, tokens and robber.
     // The board edge no longer matters: the ocean has none.
-    if (b.x0 > 700 || b.x1 < -700 || b.y0 > 700 || b.y1 < -700) return false;
-    if (aabbHitsHex(b, SAND_R + OCEAN_SAND_CLEAR)) return true;
-    if (hexClearance(b, SAND_R) < OCEAN_SAND_CLEAR - 1e-6) return true;
+    const lay = layoutOf(geo), N = lay.near;
+    if (b.x0 > N || b.x1 < -N || b.y0 > N || b.y1 < -N) return false;
+    if (aabbHitsHex(b, grow(lay.sand, OCEAN_SAND_CLEAR))) return true;
+    if (hexClearance(b, lay.sand) < OCEAN_SAND_CLEAR - 1e-6) return true;
     if (portClearance(b, portList) < OCEAN_PORT_CLEAR - 1e-6) return true;
     if (pieceClearance(b, geo) < TOKEN_CLEAR - 1e-6) return true;
     return false;
@@ -404,7 +442,7 @@
     const gap = Math.max(opts.gap || OCEAN_GAP, m.minSep);
     const rnd = mulberry32(opts.seed || OCEAN_SEED);
     const portList = portGeometry(geo, ports);
-    const B = bounds || reachableBounds(400, 600);
+    const B = bounds || reachableBounds(400, 600, geo);
     const cell = 120;
     const hash = new Map();
     const key = (i, j) => i + ',' + j;
@@ -477,14 +515,15 @@
   // water, and it touches a wave box, the sand, or a port at its edge.
   // `boxes` are world AABBs (with stroke and bob); `portList` is portGeometry()
   // (or any [{px, py}]). Returns { r, x, y }.
-  function largestEmptyWater(boxes, rect, portList, step) {
+  function largestEmptyWater(boxes, rect, portList, step, layout) {
     step = step || 16;
-    const hv = hexVertices(SAND_R);
+    const lay = layoutOf(layout), SAND = lay.sand, N = lay.near;
+    const hv = hexVertices(SAND);
     const inRect = boxes.filter(b => b.x1 > rect.x0 - 400 && b.x0 < rect.x1 + 400 && b.y1 > rect.y0 - 400 && b.y0 < rect.y1 + 400);
     let best = { r: 0, x: 0, y: 0 };
     for (let y = rect.y0; y <= rect.y1; y += step) {
       for (let x = rect.x0; x <= rect.x1; x += step) {
-        if (inFlatTopHex(x, y, SAND_R)) continue;
+        if (inFlatTopHex(x, y, SAND)) continue;
         let r = Infinity, dead = false;
         for (const p of portList) {
           const d = Math.hypot(x - p.px, y - p.py) - PORT_R;
@@ -492,7 +531,7 @@
           if (d < r) r = d;
         }
         if (dead) continue;
-        if (Math.abs(x) < 700 && Math.abs(y) < 700) {
+        if (Math.abs(x) < N && Math.abs(y) < N) {
           for (let i = 0; i < 6; i++) {
             const a = hv[i], c = hv[(i + 1) % 6];
             const d = distPointSeg(x, y, a.x, a.y, c.x, c.y);
@@ -512,7 +551,7 @@
   return {
     S, SQRT3, VIEWBOX, EDGE_MARGIN, SAND_R, SAND_CLEAR, PORT_R, PORT_CLEAR,
     PIER_HALF, PIER_CLEAR, TOKEN_R, TOKEN_CLEAR, BANDIT_R, BANDIT_CLEAR,
-    BOB_X, BOB_Y, PORT_SLOTS, LEGACY_SPOTS_00E45F5,
+    BOB_X, BOB_Y, PORT_SLOTS, PORT_SLOTS_BIG, LEGACY_SPOTS_00E45F5, LAYOUTS, layoutOf, sandOf, grow, hexVertices,
     waveMetrics, sweptBox, boxGap, inFlatTopHex, aabbHitsHex,
     checkLayout, placeWaves, portGeometry,
     reachableBounds, placeOcean, largestEmptyWater, OCEAN_GAP, MAX_EMPTY_R, FIT, PAN

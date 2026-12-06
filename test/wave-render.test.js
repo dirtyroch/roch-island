@@ -25,6 +25,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ANALYZE = `(fracs) => {
   const W = window.WAVE, m = W.waveMetrics();
   const svg = document.getElementById('board'), fx = document.getElementById('board-fx');
+  const LAY = W.layoutOf(svg.dataset.layout || 'classic');
   const ctm = svg.getScreenCTM();
   const toW = (px, py) => ({ x: (px - ctm.e) / ctm.a, y: (py - ctm.f) / ctm.d });
   const waves = [...fx.querySelectorAll('.wave')];
@@ -70,7 +71,7 @@ const ANALYZE = `(fracs) => {
     boxes.forEach((b, i) => {
       if (Math.abs(b.x0) > 900 && Math.abs(b.x1) > 900 && Math.abs(b.y0) > 900 && Math.abs(b.y1) > 900) return;
       let why = null;
-      if (W.aabbHitsHex(b, W.SAND_R + 4)) why = 'sand';
+      if (W.aabbHitsHex(b, W.grow(LAY.sand, 4))) why = 'sand';
       for (const p of ports) if (!why && cd(b, p.x, p.y, p.r) < 4) why = 'port';
       for (const s of piers) if (!why && sd(b, s, 3) < 4) why = 'pier';
       for (const t of tokens) if (!why && cd(b, t.x, t.y, t.r) < 4) why = 'token';
@@ -83,7 +84,7 @@ const ANALYZE = `(fracs) => {
   const wr = document.getElementById('board-wrap').getBoundingClientRect();
   const w0 = toW(wr.left, wr.top), w1 = toW(wr.right, wr.bottom);
   const U = (peak || worldBoxes()).map(b => ({ x0: b.x0 - m.bobX, y0: b.y0, x1: b.x1, y1: b.y1 - m.bobY }));
-  const cov = W.largestEmptyWater(U, { x0: w0.x, y0: w0.y, x1: w1.x, y1: w1.y }, ports.map(p => ({ px: p.x, py: p.y })), 20);
+  const cov = W.largestEmptyWater(U, { x0: w0.x, y0: w0.y, x1: w1.x, y1: w1.y }, ports.map(p => ({ px: p.x, py: p.y })), 20, LAY);
   out.coverR = cov.r; out.coverAt = [Math.round(cov.x), Math.round(cov.y)];
   out.window = [Math.round(w0.x), Math.round(w0.y), Math.round(w1.x), Math.round(w1.y)];
   return out;
@@ -150,7 +151,8 @@ async function dragUntilStable(page, dx, dy) {
   return viewBox(page);
 }
 
-async function runMatrix() {
+async function runMatrix(seats = 4) {
+  const PAN = require('../public/waves').layoutOf(seats >= 5 ? 'big' : 'classic').pan;
   const srv = createGameServer({ botDelay: 20 });
   await new Promise(r => srv.listen(0, r));
   const url = `http://localhost:${srv.server.address().port}`;
@@ -166,11 +168,12 @@ async function runMatrix() {
     await page.type('#name', 'Mike');
     await page.click('#btn-create');
     await page.waitForSelector('#lobby:not(.hidden)');
-    for (let i = 0; i < 3; i++) { await page.click('#btn-bot'); await sleep(40); }
+    for (let i = 0; i < seats - 1; i++) { await page.click('#btn-bot'); await sleep(40); }
     await sleep(150);
     await page.click('#btn-start');
     await page.waitForSelector('#game:not(.hidden)', { timeout: 10000 });
     await page.waitForSelector('#board-fx .wave', { timeout: 10000 });
+    await page.waitForFunction((lay) => document.getElementById('board').dataset.layout === lay, { timeout: 10000 }, seats >= 5 ? 'big' : 'classic');
     await page.evaluate(() => { for (const id of ['sheet', 'sheet-bg', 'trade-modal', 'trade-modal-bg', 'howto']) { const e = document.getElementById(id); if (e) e.classList.add('hidden'); } });
 
     const measure = async (tag, withSeam) => {
@@ -223,8 +226,8 @@ async function runMatrix() {
           if (level === 'in') await zoom('#z-in', inSteps);
           const vb = await dragUntilStable(page, dx, dy);
           const [x, y, vw, vh] = vb;
-          const atLeft = Math.abs(x - (-600 - 0.7 * vw)) < 1, atRight = Math.abs(x - (600 - 0.3 * vw)) < 1;
-          const atTop = Math.abs(y - (-560 - 0.7 * vh)) < 1, atBottom = Math.abs(y - (560 - 0.3 * vh)) < 1;
+          const atLeft = Math.abs(x - (PAN.x0 - 0.7 * vw)) < 1, atRight = Math.abs(x - (PAN.x1 - 0.3 * vw)) < 1;
+          const atTop = Math.abs(y - (PAN.y0 - 0.7 * vh)) < 1, atBottom = Math.abs(y - (PAN.y1 - 0.3 * vh)) < 1;
           // dragging right moves the board right, so the view reaches the LEFT clamp
           if (dx > 0 && !atLeft) fail(tag, `pan ${name}@${level} did not reach the left limit`, { vb });
           if (dx < 0 && !atRight) fail(tag, `pan ${name}@${level} did not reach the right limit`, { vb });
@@ -244,10 +247,10 @@ async function runMatrix() {
   return S;
 }
 
-test('ocean: seamless, evenly filled, no overlaps, at every viewport, zoom, pan and bob time', { timeout: 900000 }, async () => {
-  const S = await runMatrix();
+for (const seats of [4, 6]) test(`ocean (${seats === 4 ? 'classic island, 4 seats' : 'big island, 6 seats'}): seamless, evenly filled, no overlaps, at every viewport, zoom, pan and bob time`, { timeout: 900000 }, async () => {
+  const S = await runMatrix(seats);
   const failN = S.failures.length;
-  console.log('wave-render matrix: viewports=%d zoom-steps=%d pan-extremes=%d cases=%d bob-samples=%d seam-cases=%d seam-pixels=%d coverage-checks=%d waves=%d..%d min-gap=%s max-empty-radius=%s failures=%d',
+  console.log(seats + ' seats wave-render matrix: viewports=%d zoom-steps=%d pan-extremes=%d cases=%d bob-samples=%d seam-cases=%d seam-pixels=%d coverage-checks=%d waves=%d..%d min-gap=%s max-empty-radius=%s failures=%d',
     S.viewports, S.zoomSteps, S.pans, S.cases, S.bobSamples, S.seamCases, S.seamPixels, S.coverChecks, S.minWaves, S.maxWaves, S.minSep.toFixed(1), S.maxCover.toFixed(1), failN);
   if (failN) {
     const byKind = {};

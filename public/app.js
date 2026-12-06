@@ -23,7 +23,8 @@
   // Same idea as Rochasaurus Rex: an emoji buddy and a color, remembered on this device, no account.
   // The color is the player's seat color, so the buddy, the card, and the log all match.
   const AVATARS = ['🦖', '🦕', '🐊', '🐢', '🦎', '🐉', '🐲', '🥚', '🌋', '🦴', '🌵', '🤠', '🐸', '🦊', '🐼', '🐙', '🦄', '🐧'];
-  const SEAT_COLORS = [['#e2453c', 'Red'], ['#2f6fde', 'Blue'], ['#f08a24', 'Orange'], ['#8a4fd8', 'Purple']];
+  const SEAT_COLORS = [['#e2453c', 'Red'], ['#2f6fde', 'Blue'], ['#f08a24', 'Orange'], ['#8a4fd8', 'Purple'], ['#0fb3a6', 'Teal'], ['#e8559f', 'Pink']];
+  const MAX_SEATS = 6;
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
   function loadBuddy() {
     let b = null;
@@ -179,7 +180,15 @@
   });
   setInterval(() => { if (st.room) fetch('/healthz').catch(() => {}); }, 4 * 60 * 1000); // keep the free server awake mid-game
 
-  async function ensureGeo() { if (!st.geo) st.geo = await (await fetch('/geo.json')).json(); }
+  // 3-4 players use the classic island, 5-6 the big one. Each is fetched once and kept.
+  const geoCache = {};
+  async function ensureGeo() {
+    const lay = (st.game && st.game.layout) === 'big' ? 'big' : 'classic';
+    // one request per island, shared by every state update that arrives while it loads
+    if (!geoCache[lay]) geoCache[lay] = fetch(lay === 'big' ? '/geo.json?layout=big' : '/geo.json').then(r => r.json()).catch(e => { delete geoCache[lay]; throw e; });
+    const geo = await geoCache[lay];
+    if (st.geo !== geo) { st.geo = geo; st.boardKey = ''; st.vb = null; const fx = $('board-fx'); if (fx) fx._bounds = null; }
+  }
 
   // ---------- what just happened: banner, big dice, pings, gains, activity log ----------
   const FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
@@ -261,7 +270,10 @@
         break;
       case 'discard': head = { seat: e.seat, icon: '🗑️', title: `${nm(e.seat)} discarded cards` }; break;
       case 'achieve': head = { seat: e.seat, icon: e.what === 'road' ? '🛣️' : '🛡️', title: `${nm(e.seat)} took ${e.what === 'road' ? 'Longest Road' : 'Largest Army'}` }; break;
-      case 'turn': head = { seat: e.seat, icon: '👉', title: e.seat === mine ? 'Your turn!' : `${nm(e.seat)}’s turn` }; break;
+      case 'turn':
+        if (e.partner) { head = { seat: e.seat, icon: '🤝', title: e.seat === mine ? 'Your partner turn!' : `${nm(e.seat)}’s partner turn` }; subs.push('Build, buy or trade with the bank. No roll.'); }
+        else head = { seat: e.seat, icon: '👉', title: e.seat === mine ? 'Your turn!' : `${nm(e.seat)}’s turn` };
+        break;
     }
     if (kind !== 'achieve') for (const a of fresh.filter(x => x.k === 'achieve')) subs.push(`${a.what === 'road' ? '🛣️' : '🛡️'} ${nm(a.seat)} took ${a.what === 'road' ? 'Longest Road' : 'Largest Army'}`);
     if (kind !== 'turn' && kind !== 'start' && kind !== 'win') { const tn = fresh.find(x => x.k === 'turn' && x.seat === mine); if (tn) subs.push('Your turn!'); }
@@ -442,13 +454,23 @@
     $('seat-list').innerHTML = r.seats.map((s, i) => `<li style="--pc:${s.color}">${avatarHTML(s.avatar, s.color, 'sm')}<span class="sname">${esc(s.name)}${s.id === pid ? ' (you)' : ''}${s.id === r.hostId ? ' 👑' : ''}</span>` +
       `${s.bot ? '<span class="pill">bot</span>' : s.connected ? '' : '<span class="pill warn">offline</span>'}` +
       `${(host && s.id !== r.hostId) || (!host && s.id === pid) ? `<button class="x" data-seat="${i}" aria-label="Remove">✕</button>` : ''}</li>`).join('') +
-      Array.from({ length: 4 - r.seats.length }, () => '<li class="empty">Open seat</li>').join('');
+      Array.from({ length: Math.max(0, (r.seats.length >= 4 ? MAX_SEATS : 4) - r.seats.length) }, () => '<li class="empty">Open seat</li>').join('');
     $('seat-list').querySelectorAll('button.x').forEach(b => { b.onclick = () => socket.emit('removeSeat', { seat: Number(b.dataset.seat) }); });
     $('host-tools').classList.toggle('hidden', !host);
+    // 5-6 seats on a wide screen: the buddy picker moves under the QR code so the lobby still fits
+    // without scrolling. Phones keep the single column.
+    const wide = window.matchMedia && window.matchMedia('(min-width: 900px) and (min-height: 540px)').matches;
+    const bud = $('buddy'), left = document.querySelector('.lc-left'), right = document.querySelector('.lc-right');
+    if (bud && left && right) {
+      const want = wide && r.seats.length >= 5 ? left : right;
+      if (bud.parentNode !== want) { if (want === left) left.appendChild(bud); else right.insertBefore(bud, right.firstChild); }
+    }
     renderBuddyPicker(r);
-    $('btn-bot').disabled = r.seats.length >= 4;
+    $('btn-bot').disabled = r.seats.length >= MAX_SEATS;
     $('btn-start').disabled = r.seats.length < 3;
-    $('lobby-note').textContent = host ? (r.seats.length < 3 ? 'You need 3 or 4 players. Invite family or add a bot.' : 'Ready when you are.') : 'Waiting for the host to start.';
+    const n = r.seats.length;
+    const island = n >= 5 ? `Big island for ${n}: 30 tiles, and partner turns so nobody waits long.` : n >= 3 ? `Classic island for ${n}. Add a 5th or 6th seat for the big island.` : '';
+    $('lobby-note').textContent = host ? (n < 3 ? 'You need 3 to 6 players. Invite family or add a bot.' : 'Ready when you are. ' + island) : (n >= 3 ? island + ' ' : '') + 'Waiting for the host to start.';
   }
 
   function renderBuddyPicker(r) {
@@ -508,6 +530,7 @@
   // ---------- board render ----------
   function renderBoard() {
     const g = G(), geo = st.geo, svg = $('board');
+    svg.dataset.layout = geo.layout || 'classic';
     const key = JSON.stringify(g.board);
     if (key !== st.boardKey) { st.boardKey = key; st.vb = null; }
     renderSea();
@@ -600,12 +623,12 @@
     // water a zoomed-out view shows, so cover a fifth less and a third more than right now.
     const need = { x0: 0, x1: 0, y0: 0, y1: 0 };
     for (const f of [0.8, 1, 1.35]) {
-      const b = WAVE.reachableBounds(rw, Math.max(200, Math.round(rh * f)));
+      const b = WAVE.reachableBounds(rw, Math.max(200, Math.round(rh * f)), st.geo);
       need.x0 = Math.min(need.x0, b.x0); need.x1 = Math.max(need.x1, b.x1);
       need.y0 = Math.min(need.y0, b.y0); need.y1 = Math.max(need.y1, b.y1);
     }
     const have = el._bounds;
-    const portKey = JSON.stringify((G().board.ports || []).map(p => p.v));
+    const portKey = (st.geo && st.geo.layout || 'classic') + JSON.stringify((G().board.ports || []).map(p => p.v));
     if (have && el._portKey === portKey && have.x1 >= need.x1 - 1 && have.y1 >= need.y1 - 1) return;
     el._bounds = need; el._portKey = portKey;
     let out = '<defs><g id="wv">' + A.wave() + '</g></defs>';
@@ -694,16 +717,22 @@
     }
     el.innerHTML = out;
   }
+  // r is the classic radius in tiles (5.05 = the sand). The big island uses the same margins.
   function islandOutline(r) {
-    const rad = (r || 5.05) * S;
-    const pts = [];
-    for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i); pts.push(`${(Math.cos(a) * rad).toFixed(0)},${(Math.sin(a) * rad).toFixed(0)}`); }
-    return pts.join(' ');
+    const lay = WAVE.layoutOf(st.geo);
+    if (lay.name === 'classic') {
+      const rad = (r || 5.05) * S;
+      const pts = [];
+      for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i); pts.push(`${(Math.cos(a) * rad).toFixed(0)},${(Math.sin(a) * rad).toFixed(0)}`); }
+      return pts.join(' ');
+    }
+    const shape = WAVE.grow(lay.sand, ((r || 5.05) - 5.05) * S);
+    return WAVE.hexVertices(shape).map(p => `${p.x.toFixed(0)},${p.y.toFixed(0)}`).join(' ');
   }
 
   // ---------- pan & pinch ----------
   const svg = $('board');
-  function fitBoard() { st.fit = { x: -540, y: -500, w: 1080, h: 1000 }; st.vb = { ...st.fit }; }
+  function fitBoard() { st.fit = { ...WAVE.layoutOf(st.geo).fit }; st.vb = { ...st.fit }; }
   function applyVB() {
     const v = st.vb, box = `${v.x} ${v.y} ${v.w} ${v.h}`;
     svg.setAttribute('viewBox', box);
@@ -722,9 +751,9 @@
     clampVB(); applyVB();
   }
   function clampVB() {
-    const v = st.vb;
-    v.x = Math.min(600 - v.w * 0.3, Math.max(-600 - v.w * 0.7, v.x));
-    v.y = Math.min(560 - v.h * 0.3, Math.max(-560 - v.h * 0.7, v.y));
+    const v = st.vb, P = WAVE.layoutOf(st.geo).pan;
+    v.x = Math.min(P.x1 - v.w * 0.3, Math.max(P.x0 - v.w * 0.7, v.x));
+    v.y = Math.min(P.y1 - v.h * 0.3, Math.max(P.y0 - v.h * 0.7, v.y));
   }
   const ptrs = new Map();
   let gesture = null;
@@ -850,6 +879,7 @@
   }
   function renderPlayers() {
     const g = G();
+    $('players').classList.toggle('many', g.players.length >= 5);
     if (!setHTML($('players'), g.players.map((p, i) => {
       const seat = st.room.seats[i] || {};
       const cur = i === g.current && g.phase !== 'over';
@@ -873,11 +903,11 @@
         robber: 'Move the bandit: tap a tile.',
         discard: 'Waiting for discards…',
         roadBuilding: `Place ${g.freeRoads} free road${g.freeRoads > 1 ? 's' : ''}.`,
-        main: st.mode === 'road' ? 'Tap a glowing edge to build a road.' : st.mode === 'settlement' ? 'Tap a glowing corner to build a settlement.' : st.mode === 'city' ? 'Tap one of your settlements to make it a city.' : 'Build, trade, or end your turn.',
+        main: st.mode === 'road' ? 'Tap a glowing edge to build a road.' : st.mode === 'settlement' ? 'Tap a glowing corner to build a settlement.' : st.mode === 'city' ? 'Tap one of your settlements to make it a city.' : g.pair ? 'Partner turn: build, buy, or bank trade.' : 'Build, trade, or end your turn.',
       })[g.step];
     } else {
       const who = pname(g.current);
-      t = g.step === 'discard' ? 'Seven! Waiting for discards…' : g.phase === 'setup' ? `${who} is placing…` : `${who}'s turn.`;
+      t = g.step === 'discard' ? 'Seven! Waiting for discards…' : g.phase === 'setup' ? `${who} is placing…` : g.pair ? `${who}'s partner turn.` : `${who}'s turn.`;
     }
     el.innerHTML = `<span class="dot" style="background:${g.players[g.current].color}"></span>${t}`;
     el.classList.toggle('mine', !!myTurn());
@@ -898,6 +928,11 @@
     if (!myTurn()) {
       if (g.step === 'discard') return 'Seven! Waiting for players with more than 7 cards to discard.';
       if (g.phase === 'setup') return `${who(g.current)} is placing a starting settlement and road. Your turn comes soon.`;
+      if (g.pair) return `${who(g.current)} has a partner turn after ${who(g.pair.of)}: building and bank trades only.`;
+      if (g.paired && g.players.length >= 5) {
+        const partnerOf = (g.current + 3) % g.players.length;
+        if (partnerOf === m.seat) return `${who(g.current)} is playing. You get a partner turn right after: build or trade with the bank.`;
+      }
       return `${who(g.current)} is playing. You collect cards when a number touches your buildings. Offered trades show up here.`;
     }
     const L = g.legal || {};
@@ -909,6 +944,7 @@
       case 'roadBuilding': return `Place ${g.freeRoads} free road${g.freeRoads > 1 ? 's' : ''}.`;
       case 'main': {
         if (st.mode) return 'Tap a glowing spot, then confirm.';
+        if (g.pair) return `Partner turn (after ${who(g.pair.of)}): build, buy a card, play one card, or trade with the bank. No roll and no player trades. Then End turn.`;
         if ((L.cities || []).length) return 'You can build a city (worth 2 points). Tap Build.';
         if ((L.settlements || []).length) return 'You can build a settlement. Tap Build.';
         if (L.canBuyDev) return g.devLeft <= 3 ? `Only ${g.devLeft} development card${g.devLeft === 1 ? '' : 's'} left in the deck. Build, trade, or buy a card.` : 'Build, trade, or buy a card. Then End turn.';
@@ -1224,12 +1260,14 @@
       }
       case 'trade': {
         const tab = d.tab;
-        h = `${close}<h3>Trade</h3><div class="tabs"><button id="t-bank" class="${tab === 'bank' ? 'on' : ''}">🏦 Bank & harbors</button><button id="t-ply" class="${tab === 'players' ? 'on' : ''}">👥 Players</button></div>`;
+        h = `${close}<h3>Trade</h3><div class="tabs"><button id="t-bank" class="${tab === 'bank' ? 'on' : ''}">🏦 Bank & harbors</button><button id="t-ply" class="${tab === 'players' ? 'on' : ''}${g.pair ? ' off' : ''}">👥 Players${g.pair ? ' 🚫' : ''}</button></div>`;
         if (tab === 'bank') {
           h += '<p class="note">Give</p><div class="pickrow">' + RES.map(r => `<button class="pick${d.bgive === r ? ' on' : ''}" data-bg="${r}"${m.hand[r] >= m.ratios[r] ? '' : ' disabled'}>${A.mark(r, 30)}<small>${m.ratios[r]}:1</small></button>`).join('') + '</div>';
           h += '<p class="note">Get</p><div class="pickrow">' + RES.map(r => `<button class="pick${d.bget === r ? ' on' : ''}" data-bt="${r}"${g.bank[r] > 0 && r !== d.bgive ? '' : ' disabled'}>${A.mark(r, 30)}<small>${g.bank[r]}</small></button>`).join('') + '</div>';
           const ok = d.bgive && d.bget && d.bgive !== d.bget && m.hand[d.bgive] >= m.ratios[d.bgive];
           h += `<button class="big primary" id="t-bdo"${ok ? '' : ' disabled'}>${ok ? `Trade ${m.ratios[d.bgive]} ${A.mark(d.bgive, 22)} for 1 ${A.mark(d.bget, 22)}` : 'Pick what to give and get'}</button>`;
+        } else if (g.pair) {
+          h += '<p class="note">This is a partner turn, so trades with players are off. Use the bank or your harbors, or trade with players on your own turn.</p>';
         } else {
           h += '<p class="note">You give</p>' + stepper('give', d.give, m.hand) + '<p class="note">You want</p>' + stepper('want', d.want);
           const ok = RES.some(r => d.give[r]) && RES.some(r => d.want[r]) && !RES.some(r => d.give[r] && d.want[r]);

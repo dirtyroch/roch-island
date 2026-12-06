@@ -9,11 +9,13 @@ const { decide } = require('./lib/bot');
 const pace = require('./lib/pace');
 const AV = require('./lib/avatars');
 
-const COLORS = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8'];
-const COLOR_NAMES = ['Red', 'Blue', 'Orange', 'Purple'];
+// The first four are the classic seats. Teal and Pink join for 5-6 player games; they were picked to
+// stay apart from the first four (and from each other) under common color-blindness simulations.
+const COLORS = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8', '#0fb3a6', '#e8559f'];
+const COLOR_NAMES = ['Red', 'Blue', 'Orange', 'Purple', 'Teal', 'Pink'];
 const BOT_NAMES = ['Bot Bubba', 'Bot Dottie', 'Bot Earl', 'Bot Lulu', 'Bot Hank', 'Bot Pearl'];
 const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ';
-const MAX_SEATS = 4;
+const MAX_SEATS = 6; // 3-4 seats play the classic island, 5-6 the big island with partner turns
 const MIN_SEATS = 3;
 const ROOM_TTL = 1000 * 60 * 60 * 12;
 
@@ -33,13 +35,17 @@ function createGameServer(opts = {}) {
   app.use('/audio', express.static(path.join(__dirname, 'public', 'audio'), { maxAge: '7d' }));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
   app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true, rooms: rooms.size }));
-  const { GEO } = require('./lib/board');
-  const geoJson = JSON.stringify({
-    hexes: GEO.hexes.map(h => ({ x: h.x, y: h.y, vertices: h.vertices })),
-    vertices: GEO.vertices.map(v => ({ x: v.x, y: v.y })),
-    edges: GEO.edges.map(e => ({ v: e.v })),
-  });
-  app.get('/geo.json', (_req, res) => res.type('json').set('Cache-Control', 'public, max-age=86400').send(geoJson));
+  const { LAYOUTS } = require('./lib/board');
+  const geoJson = {};
+  for (const [name, GEO] of Object.entries(LAYOUTS)) {
+    geoJson[name] = JSON.stringify({
+      layout: name,
+      hexes: GEO.hexes.map(h => ({ x: h.x, y: h.y, vertices: h.vertices })),
+      vertices: GEO.vertices.map(v => ({ x: v.x, y: v.y })),
+      edges: GEO.edges.map(e => ({ v: e.v })),
+    });
+  }
+  app.get('/geo.json', (req, res) => res.type('json').set('Cache-Control', 'public, max-age=86400').send(geoJson[req.query.layout === 'big' ? 'big' : 'classic']));
   app.get('/r/:code', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
   app.get('/qr/:code.svg', async (req, res) => {
     const code = String(req.params.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -187,7 +193,7 @@ function createGameServer(opts = {}) {
       if (!validId(d.playerId)) return oops('Reload the page and try again.');
       if (seatOf(r, d.playerId) < 0) {
         if (r.game) return oops('That game already started.');
-        if (r.seats.length >= MAX_SEATS) return oops('That room is full (4 players).');
+        if (r.seats.length >= MAX_SEATS) return oops('That room is full (6 players).');
         addHuman(r, d.playerId, cleanName(d.name), d);
       }
       if (room && room !== r) detach();
@@ -198,7 +204,7 @@ function createGameServer(opts = {}) {
     const hostOnly = () => room && room.hostId === pid;
     socket.on('addBot', () => {
       if (!hostOnly() || room.game) return;
-      if (room.seats.length >= MAX_SEATS) return oops('All 4 seats are full.');
+      if (room.seats.length >= MAX_SEATS) return oops('All 6 seats are full.');
       addBot(room); broadcast(room);
     });
     socket.on('removeSeat', (d = {}) => {
@@ -231,7 +237,7 @@ function createGameServer(opts = {}) {
     });
     socket.on('start', () => {
       if (!hostOnly() || room.game) return;
-      if (room.seats.length < MIN_SEATS) return oops('You need 3 or 4 players. Add a bot to fill a seat.');
+      if (room.seats.length < MIN_SEATS) return oops('You need 3 to 6 players. Add a bot to fill a seat.');
       startGame(room); broadcast(room);
     });
     socket.on('act', (a) => {

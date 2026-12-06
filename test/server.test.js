@@ -11,10 +11,10 @@ async function boot() {
   return { srv, url: `http://localhost:${srv.server.address().port}` };
 }
 
-test('lobby: room codes, 3-4 seats, host-only start, full and started rooms refuse joins', async () => {
+test('lobby: room codes, 3-6 seats, host-only start, full and started rooms refuse joins', async () => {
   const { srv, url } = await boot();
   try {
-    const ps = [0, 1, 2, 3, 4].map(i => phone(url, 'lobbytest-' + i + '-xyz', 'K' + i));
+    const ps = [0, 1, 2, 3, 4, 5, 6, 7].map(i => phone(url, 'lobbytest-' + i + '-xyz', 'K' + i));
     await until(() => ps.every(p => p.s.connected));
     ps[0].s.emit('create', { playerId: ps[0].pid, name: 'Mike' });
     await until(() => ps[0].last);
@@ -22,7 +22,7 @@ test('lobby: room codes, 3-4 seats, host-only start, full and started rooms refu
     assert.match(code, /^[A-Z]{4}$/);
     ps[0].s.emit('start');
     await until(() => ps[0].oops.length);
-    assert.match(ps[0].oops[0], /3 or 4/);
+    assert.match(ps[0].oops[0], /3 to 6/);
     ps[1].s.emit('join', { code: code.toLowerCase(), playerId: ps[1].pid, name: 'Sis' });
     await until(() => ps[1].last);
     ps[1].s.emit('start'); // not host: ignored
@@ -31,20 +31,52 @@ test('lobby: room codes, 3-4 seats, host-only start, full and started rooms refu
     assert.equal(srv.rooms.get(code).game, null);
     ps[2].s.emit('join', { code, playerId: ps[2].pid, name: 'Bro' });
     await until(() => ps[0].last.room.seats.length === 4);
-    ps[3].s.emit('join', { code, playerId: ps[3].pid, name: 'Extra' });
-    await until(() => ps[3].oops.length);
-    assert.match(ps[3].oops[0], /full/);
-    assert.deepEqual(new Set(ps[0].last.room.seats.map(s => s.color)).size, 4, 'distinct colors');
+    ps[3].s.emit('join', { code, playerId: ps[3].pid, name: 'Karinna' });
+    await until(() => ps[0].last.room.seats.length === 5);
+    ps[0].s.emit('addBot');
+    await until(() => ps[0].last.room.seats.length === 6);
+    ps[0].s.emit('addBot');
+    await until(() => ps[0].oops.length >= 2);
+    assert.match(ps[0].oops[1], /6 seats/);
+    ps[4].s.emit('join', { code, playerId: ps[4].pid, name: 'Extra' });
+    await until(() => ps[4].oops.length);
+    assert.match(ps[4].oops[0], /full/);
+    assert.deepEqual(new Set(ps[0].last.room.seats.map(s => s.color)).size, 6, 'six distinct colors');
     ps[0].s.emit('start');
     await until(() => ps[0].last.game);
-    ps[4].s.emit('join', { code, playerId: ps[4].pid, name: 'Late' });
-    await until(() => ps[4].oops.length);
-    assert.match(ps[4].oops[0], /already started/);
+    assert.equal(ps[0].last.game.layout, 'big', '6 seats play the big island');
+    assert.equal(ps[0].last.game.board.hexes.length, 30);
+    ps[5].s.emit('join', { code, playerId: ps[5].pid, name: 'Late' });
+    await until(() => ps[5].oops.length);
+    assert.match(ps[5].oops[0], /already started/);
     // views hide other hands
     const v = ps[1].last.game;
     assert.equal(v.me.seat, 1);
     assert.ok(v.players.every(p => p.hand === undefined));
     ps.forEach(p => p.s.disconnect());
+  } finally { srv.close(); }
+});
+
+test('lobby: 4 seats still play the classic island, and geo.json serves both islands', async () => {
+  const { srv, url } = await boot();
+  try {
+    const p = phone(url, 'classic4-abcdefgh', 'Mike');
+    await until(() => p.s.connected);
+    p.s.emit('create', { playerId: p.pid, name: 'Mike' });
+    await until(() => p.last);
+    for (let i = 0; i < 3; i++) p.s.emit('addBot');
+    await until(() => p.last.room.seats.length === 4);
+    p.s.emit('start');
+    await until(() => p.last.game);
+    assert.equal(p.last.game.layout, 'classic');
+    assert.equal(p.last.game.board.hexes.length, 19);
+    assert.equal(p.last.game.paired, false);
+    assert.deepEqual(p.last.room.seats.map(s => s.colorName), ['Red', 'Blue', 'Orange', 'Purple'], 'classic seats keep the classic colors');
+    const a = await (await fetch(url + '/geo.json')).json();
+    const b = await (await fetch(url + '/geo.json?layout=big')).json();
+    assert.equal(a.hexes.length, 19); assert.equal(a.vertices.length, 54); assert.equal(a.edges.length, 72);
+    assert.equal(b.hexes.length, 30); assert.equal(b.vertices.length, 80); assert.equal(b.edges.length, 109);
+    p.s.disconnect();
   } finally { srv.close(); }
 });
 

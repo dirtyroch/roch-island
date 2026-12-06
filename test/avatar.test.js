@@ -129,7 +129,7 @@ test('UI: picker in the lobby, saved on the device, shown on cards and log with 
       await page.waitForSelector('#lobby:not(.hidden)');
       await page.waitForSelector('#buddy:not(.hidden)');
       assert.equal(await page.$$eval('#emoji-picker button', b => b.length), 18, tag + ' 18 buddies');
-      assert.equal(await page.$$eval('#color-picker button', b => b.length), 4, tag + ' 4 colors');
+      assert.equal(await page.$$eval('#color-picker button', b => b.length), 6, tag + ' 6 colors (Teal and Pink join for 5-6 players)');
       await tap('#emoji-picker button[data-e="🦖"]');
       await tap('#color-picker button[data-c="#2f6fde"]');
       await page.waitForFunction(() => document.getElementById('avatar-preview').textContent === '🦖' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');

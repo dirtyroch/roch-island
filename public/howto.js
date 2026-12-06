@@ -69,7 +69,7 @@
           const x = 60 + (i % 3) * 110, y = 56 + Math.floor(i / 3) * 112;
           return tile(x, y, 46, r, null) + tx(x, y + 66, n, 16);
         }).join('')}`),
-      text: ['The island is made of <b>19 tiles</b>. Five kinds of tile make five kinds of card: wood, brick, sheep, wheat and ore.', 'The <b>desert</b> makes nothing. The bandit starts there.'],
+      text: ['The island is made of <b>19 tiles</b> (a bigger <b>30-tile</b> island with 5 or 6 players). Five kinds of tile make five kinds of card: wood, brick, sheep, wheat and ore.', 'The <b>desert</b> makes nothing. The bandit starts there.'],
     },
     {
       title: 'Why numbers matter', color: '#fff0c9',
@@ -188,6 +188,19 @@
         ${tx(10, 220, 'With a harbor (3 or 2 for 1)', 14, 800, C.ink, 'start')}
         ${icons(['sheep', 'sheep'], 18, 250, 38, 6)}${arrow(112, 250, 154, 250, C.ink, 4)}${A.icon('brick', 184, 250, 44)}`),
       text: ['On your turn, tap <b>Trade</b>. Pick what you give and what you want, and offer it to everyone. Anyone can <b>accept or decline</b>. You choose who to trade with.', 'No takers? Trade with the bank. Only the player whose turn it is can start a trade.'],
+    },
+    {
+      title: '5 or 6 players', color: '#dff1f7',
+      art: svg(340, 250, (() => {
+        const cols = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8', '#0fb3a6', '#e8559f'];
+        const pos = cols.map((c, i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [170 + Math.cos(a) * 92, 128 + Math.sin(a) * 86]; });
+        let o = `<circle cx="170" cy="128" r="58" fill="${C.sand}" stroke="#d6bd7c" stroke-width="4"/>` + die(152, 128, 5, 30) + die(188, 128, 2, 30);
+        o += arrow(pos[0][0] + 6, pos[0][1] + 30, pos[3][0] + 6, pos[3][1] - 44, C.ink, 4);
+        pos.forEach(([x, y], i) => { o += at(x, y, 0.62, person(0, 0, cols[i])); });
+        o += pill(4, 12, 110, 30, C.gold) + tx(59, 33, '1. Rolls', 15, 900) + pill(226, 210, 110, 30, '#bfe3f0') + tx(281, 231, '2. Partner', 15, 900);
+        return o;
+      })()),
+      text: ['With 5 or 6 players the island grows to <b>30 tiles</b> and there are more cards. After each turn, the player <b>3 seats along</b> gets a <b>partner turn</b>: build, buy a card, play one card, or trade with the bank.', 'A partner turn has <b>no dice roll</b> and <b>no trades with players</b>. You can win on it. So you get to act twice as often and never wait long.'],
     },
     {
       title: 'Bonus points', color: '#fff0c9',

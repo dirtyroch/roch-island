@@ -1,17 +1,21 @@
 'use strict';
 // Headless screenshots of the real UI at desktop, tablet and phone sizes.
-// Usage: CHROME=/usr/bin/google-chrome node scripts/shots.js <outDir> [WxH ...]
+// Usage: CHROME=/usr/bin/google-chrome [SEATS=4] [PREFIX=] node scripts/shots.js <outDir> [WxH ...]
+// SEATS=5 or 6 plays the big island (files get PREFIX, e.g. PREFIX=six-).
 // Plays the first turns with bots (fast), then stops on the host's turn so the shots show a real mid-game screen.
 const path = require('path');
 const fs = require('fs');
 const puppeteer = require('puppeteer-core');
 const { createGameServer } = require('../server');
 const E = require('../lib/engine');
+const { decide } = require('../lib/bot');
 
 const out = process.argv[2] || path.join(__dirname, '..', 'screens');
 const sizes = (process.argv.slice(3).length ? process.argv.slice(3) : ['1280x800', '1366x768', '1920x1080', '2560x1440', '3440x1440', '1024x768', '390x844'])
   .map(s => s.split('x').map(Number));
 fs.mkdirSync(out, { recursive: true });
+const SEATS = Math.max(3, Math.min(6, Number(process.env.SEATS || 4)));
+const PREFIX = process.env.PREFIX || '';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 240000).unref();
 
@@ -29,7 +33,7 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     page.on('pageerror', e => problems.push(`${w}x${h} pageerror: ${e.message}`));
     page.on('console', m => { if (m.type() === 'error') problems.push(`${w}x${h} console: ${m.text()}`); });
     const tag = `${w}x${h}`;
-    const shot = (name) => page.screenshot({ path: path.join(out, `${tag}-${name}.png`) });
+    const shot = (name) => page.screenshot({ path: path.join(out, `${PREFIX}${tag}-${name}.png`) });
     const tap = async (sel) => { await page.waitForSelector(sel, { visible: true, timeout: 5000 }); if (phone) await page.tap(sel); else await page.click(sel); };
     await page.goto(url);
     await shot('01-home');
@@ -37,7 +41,7 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     await tap('#btn-create');
     await page.waitForSelector('#lobby:not(.hidden)');
     const code = await page.$eval('#room-code', e => e.textContent);
-    for (let i = 0; i < 3; i++) { await tap('#btn-bot'); await sleep(60); }
+    for (let i = 0; i < SEATS - 1; i++) { await tap('#btn-bot'); await sleep(60); }
     await sleep(200);
     await shot('02-lobby');
     await tap('#btn-rules2'); await page.waitForSelector('#howto:not(.hidden)'); await sleep(500);
@@ -48,12 +52,28 @@ setTimeout(() => { console.error('shots: global timeout'); process.exit(2); }, 2
     room.seats[0].auto = true;                      // the host is covered by a bot until mid-game
     await tap('#btn-start');
     await page.waitForSelector('#game:not(.hidden)');
-    await page.waitForFunction(() => document.querySelectorAll('.pchip').length === 4);
+    // hold the bots until the page has drawn the game, so a fast bot game can't finish first
+    const autos = room.seats.map(x => x.auto);
+    room.seats.forEach(x => { x.auto = false; });
+    const tw = Date.now();
+    await page.waitForFunction((n) => document.querySelectorAll('.pchip').length === n, { polling: 50 }, SEATS);
+    if (process.env.SHOTS_DEBUG) console.log('game drawn after', Date.now() - tw, 'ms');
+    room.seats.forEach((x, i) => { x.auto = autos[i]; });
+    srv.refresh(code);
     const t0 = Date.now();
     while (!(room.game.phase === 'main' && room.game.turnNo >= 14)) { if (Date.now() - t0 > 30000) throw new Error('game did not progress'); await sleep(20); }
     room.seats[0].auto = false;
     const t1 = Date.now();
-    while (!(room.game.current === 0 && room.game.step === 'roll')) { if (Date.now() - t1 > 30000) throw new Error('host turn never came'); await sleep(20); }
+    while (!(room.game.current === 0 && room.game.step === 'roll')) {
+      if (Date.now() - t1 > 30000) throw new Error('host turn never came');
+      if (room.game.phase === 'over') throw new Error('the bots finished the game before the host turn');
+      // anything else the host is asked for (a partner turn, a discard) is played by the bot brain
+      if (E.waitingOn(room.game).includes(0) && !(room.game.current === 0 && room.game.step === 'roll')) {
+        const a = decide(room.game, 0);
+        if (a) { E.apply(room.game, 0, a); srv.refresh(code); }
+      }
+      await sleep(20);
+    }
     srv.refresh(code); await sleep(500);
     await shot('04-game-before-roll');
     await tap('#a-roll');

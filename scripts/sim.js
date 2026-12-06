@@ -25,11 +25,15 @@ function playOne(seed, n, maxSteps = 20000) {
 function invariants(s) {
   for (const r of E.RES) {
     const tot = s.bank[r] + s.players.reduce((a, p) => a + p.hand[r], 0);
-    if (tot !== 19) throw new Error(`resource ${r} total ${tot}`);
+    const want = E.RULES[s.layout || 'classic'].bank;
+    if (tot !== want) throw new Error(`resource ${r} total ${tot}`);
     if (s.bank[r] < 0 || s.players.some(p => p.hand[r] < 0)) throw new Error('negative ' + r);
   }
   const dev = s.devDeck.length + s.players.reduce((a, p) => a + p.dev.length, 0);
-  if (dev > 25) throw new Error('dev count');
+  const devWant = Object.values(E.RULES[s.layout || 'classic'].dev).reduce((a, b) => a + b, 0);
+  if (dev > devWant) throw new Error('dev count');
+  if (s.pair && s.pair.seat !== (s.pair.of + 3) % s.players.length) throw new Error('partner seat');
+  if (s.pair && s.current !== s.pair.seat) throw new Error('partner not current');
 }
 module.exports = { playOne, invariants };
 
