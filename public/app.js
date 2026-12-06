@@ -445,6 +445,7 @@
     st.stealTimer = setTimeout(() => { st.stealAnim = null; const f = $('steal-fly'); if (f) f.classList.add('hidden'); if (G()) renderBoard(); }, Math.max(grabMs, flyMs + Math.round(grabMs * 0.28)) + 80);
   }
   window.__playSteal = playStealAnim; // used by the screenshot harness
+  window.__rochAct = (a) => act(a); // browser playtest hook: same socket and server checks as a tap
 
   // ---------- lobby ----------
   function renderLobby() {
