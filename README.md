@@ -1,6 +1,6 @@
 # Roch Island
 
-A build-and-trade island board game for family night. Everyone plays on their own phone, joins with a 4-letter room code, and nobody needs an account. Bots fill the empty seats, so two or three people can still play a full 3–4 seat game.
+A build-and-trade island board game for family night. Everyone plays on their own phone, joins with a 4-letter room code, and nobody needs an account. Bots fill the empty seats, so two or three people can still play a full game. 3–6 seats: 3–4 play the classic island, 5–6 play the big island with partner turns.
 
 ## What's in it
 
@@ -15,6 +15,16 @@ Full base-game rules, enforced on the server:
 - Bank trades at 4:1, harbors at 3:1 or 2:1, and player-to-player offers (offer to everyone, others accept or decline, you pick who to trade with).
 - Longest Road (5+, holder keeps ties, broken by opponent settlements, nobody holds it after a cut that leaves a tie) and Largest Army (3+, must beat the holder).
 - First to 10 points on their own turn wins. Hidden Victory Point cards count.
+
+## 5 or 6 players
+
+Picked automatically when the host starts with 5 or 6 seats (any mix of people and bots). It follows the official CATAN 5–6 Player Extension rules (2025 edition):
+- Big island: 30 tiles (6 wood, 6 sheep, 6 wheat, 5 brick, 5 ore, 2 deserts), 28 numbers, 11 harbors (five 3:1, two sheep 2:1, one each of the rest). Deserts never touch, a 6 or 8 never touches another 6 or 8, the same number never sits next to itself, and three of the same resource never meet at one corner.
+- Bank: 24 of each resource. Development cards (34): 20 Knights, 5 Victory Points, 3 Road Building, 3 Year of Plenty, 3 Monopoly.
+- Partner turns (the official "paired players" rule, also used by CATAN Universe) instead of the Special Building Phase: after each turn, the player three seats to the left gets a short partner turn. They can build, trade with the bank or a harbor, and play one development card. They can't roll or trade with other players. That way everyone acts about as often as in a 4-player game and the wait between turns stays short.
+- Six colors: Red, Blue, White, Orange, Teal, Pink, chosen to stay apart for common color blindness.
+- Phones show the six players as a compact 3-across grid. The camera fits and clamps to the bigger island, and the ocean and waves still fill every viewport.
+- 3–4 seat games are exactly the same as before (same boards from the same seed).
 
 Phone stuff: portrait layout, big buttons, tap a spot then confirm (so a stray tap never builds), pinch / drag / + − to zoom the board. Refreshing the page or losing signal puts you right back in your seat. The host can let a bot cover for someone whose phone died; the seat goes back to them the moment they reconnect.
 
@@ -44,7 +54,7 @@ Real CC0 recordings and music, 34 small mp3s (~4.7 MB total) in `public/audio/`,
 
 ## How to play (for beginners)
 
-`public/howto.js` has 15 swipeable cards with original inline-SVG diagrams and worked examples (goal, 3-step turn, board and numbers, harbors, how cards come in, costs, where you can build, the 7 and the bandit, cards, trading, bonus points). Open it from the home screen, the lobby, the ❓ button in the game, or the sound menu. In a game, a hint line under the board says what to do next ("Roll the dice", "Build or trade, then End turn"); dismiss it with ✕ or switch it off in the 🔊 menu.
+`public/howto.js` has 16 swipeable cards with original inline-SVG diagrams and worked examples (goal, 3-step turn, board and numbers, harbors, how cards come in, costs, where you can build, the 7 and the bandit, cards, trading, bonus points, 5 or 6 players). Open it from the home screen, the lobby, the ❓ button in the game, or the sound menu. In a game, a hint line under the board says what to do next ("Roll the dice", "Build or trade, then End turn"); dismiss it with ✕ or switch it off in the 🔊 menu.
 
 ## Run it
 
@@ -63,6 +73,8 @@ Open it on two phones on the same Wi-Fi with `http://<your-computer-ip>:3000`, o
 npm test             # rules engine + socket server tests (node --test)
 npm run sim          # 1000 bot-only games straight through the rules engine
 npm run playtest     # full games over real sockets with a mid-game phone refresh
+node scripts/playtest-browser.js 6 2 [shotDir]   # 5-6 real Chrome clients join by code and play whole games through the UI
+SEATS=6 PREFIX=six- npm run shots -- out/ 360x640   # screenshots of a 6-seat game
 npm run screens      # drives the UI in a phone-sized headless Chrome, saves screenshots to screens/
 npm run shots -- out/ 1366x768 1920x1080   # screenshots of home, lobby, game, pop-ups at any sizes (default: 7 desktop/tablet/phone sizes)
 ```
@@ -73,7 +85,7 @@ npm run shots -- out/ 1366x768 1920x1080   # screenshots of home, lobby, game, p
 
 | Path | What |
 | --- | --- |
-| `lib/board.js` | Board geometry: 19 hexes, 54 corners, 72 edges, coast order for harbors |
+| `lib/board.js` | Board geometry: classic (19 hexes, 54 corners, 72 edges) and big (30 hexes, 80 corners, 109 edges), coast order for harbors |
 | `lib/engine.js` | Rules engine. `newGame`, `apply(state, seat, action)`, `viewFor(state, seat)` (hides other hands) |
 | `lib/pace.js` | How long bots wait between actions (by event size and room speed) |
 | `lib/bot.js` | Simple bot players. They only ever send the same actions a phone does |
