@@ -8,7 +8,7 @@ const { phone, until } = require('../scripts/playtest');
 const AV = require('../lib/avatars');
 const { E, GEO, mainGame, settle, give } = require('./helpers');
 
-const COLORS = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8'];
+const COLORS = ['#c21828', '#2f6fde', '#ff6d00', '#8a4fd8'];
 async function boot(opts = {}) {
   const srv = createGameServer({ botDelay: 1, ...opts });
   await new Promise(r => srv.listen(0, r));

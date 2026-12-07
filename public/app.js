@@ -23,7 +23,10 @@
   // Same idea as Rochasaurus Rex: an emoji buddy and a color, remembered on this device, no account.
   // The color is the player's seat color, so the buddy, the card, and the log all match.
   const AVATARS = ['🦖', '🦕', '🐊', '🐢', '🦎', '🐉', '🐲', '🥚', '🌋', '🦴', '🌵', '🤠', '🐸', '🦊', '🐼', '🐙', '🦄', '🐧'];
-  const SEAT_COLORS = [['#e2453c', 'Red'], ['#2f6fde', 'Blue'], ['#f08a24', 'Orange'], ['#8a4fd8', 'Purple'], ['#0fb3a6', 'Teal'], ['#e8559f', 'Pink']];
+  const pal = window.SEAT_PALETTE;
+  const SEAT_COLORS = pal.SEATS.map(s => [s.hex, s.name]);
+  const markFor = pal.markFor;
+  const onColorText = pal.onColorText;
   const MAX_SEATS = 6;
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
   function loadBuddy() {
@@ -38,6 +41,7 @@
   saveBuddy();
   const avatarHTML = (emoji, color, cls) => `<span class="avatar${cls ? ' ' + cls : ''}" style="background:${esc(color || '#cfd8dc')}" aria-hidden="true">${esc(emoji || '❔')}</span>`;
   const tint = (hex, a) => { const m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return `rgba(120,130,140,${a})`; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  const pcStyle = (color, a) => `--pc:${color};--pt:${tint(color, a ?? 0.2)};--pk:${onColorText(color)}`;
   const buddyPrefs = () => ({ avatar: buddy.avatar, color: buddy.color || undefined });
 
   const st = { room: null, game: null, geo: null, mode: null, sel: null, lastLog: -1, boardKey: '', vb: null, fit: null, lastDice: null, sheet: null, draft: null };
@@ -285,7 +289,7 @@
   function showBanner(d, g) {
     const el = $('banner');
     const color = d.seat !== null && d.seat !== undefined && g.players[d.seat] ? g.players[d.seat].color : '#ffd54a';
-    el.style.setProperty('--bc', color);
+    el.style.setProperty('--bc', color); el.style.setProperty('--pk', onColorText(color));
     el.innerHTML = `<span class="bn-ico">${d.icon}</span><div class="bn-txt"><b>${enrich(d.title)}</b>${d.sub ? `<small>${enrich(d.sub)}</small>` : ''}</div>`;
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     clearTimeout(bannerTimer);
@@ -294,7 +298,7 @@
   function showBigDice(e, g) {
     const el = $('bigdice'), sum = e.dice[0] + e.dice[1];
     const color = g.players[e.seat] ? g.players[e.seat].color : '#fff';
-    el.style.setProperty('--bc', color);
+    el.style.setProperty('--bc', color); el.style.setProperty('--pk', onColorText(color));
     el.innerHTML = `<div class="bd-row"><span class="die">${FACES[e.dice[0]]}</span><span class="die">${FACES[e.dice[1]]}</span></div><div class="bd-sum${sum === 7 ? ' seven' : ''}">${sum}</div>`;
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     clearTimeout(diceTimer);
@@ -380,7 +384,7 @@
       cls += ' lg-gainline';
       body = `${chip} got ` + RES.filter(r => l.got[r]).map(r => `<span class="lg-gain">${A.mark(r, 22)}<b>+${l.got[r]}</b></span>`).join('');
     } else body = rest(l.text);
-    const style = p ? ` style="--pc:${p.color};--pt:${tint(p.color, 0.2)}"` : '';
+    const style = p ? ` style="${pcStyle(p.color)}"` : '';
     return `<li class="${cls}${p ? '' : ' sys'}"${style}>${p ? avatarHTML(p.avatar, p.color, 'xs') : ''}<span class="lg-body">${body}</span></li>`;
   }
   function renderSideLog() {
@@ -488,7 +492,9 @@
     setHTML($('color-picker'), SEAT_COLORS.map(([c, name]) => {
       const owner = r.seats.find(s => s.color === c);
       const taken = owner && owner.id !== pid;
-      return `<button type="button" class="${c === cur.color ? 'sel' : ''}${taken ? ' taken' : ''}" data-c="${c}" style="background:${c}"${taken ? ' disabled' : ''} aria-label="${name}${taken ? ' (taken)' : ''}">${taken ? avatarHTML(owner.avatar, c, 'xs') : ''}</button>`;
+      const mk = markFor(c);
+      const mark = taken ? '' : (mk === 'plain' ? '' : `<span class="cmark cmark-${mk}" aria-hidden="true"></span>`);
+      return `<button type="button" class="${c === cur.color ? 'sel' : ''}${taken ? ' taken' : ''}" data-c="${c}" data-mark="${mk}" style="background:${c}"${taken ? ' disabled' : ''} aria-label="${name}${taken ? ' (taken)' : ''}">${taken ? avatarHTML(owner.avatar, c, 'xs') : mark}</button>`;
     }).join(''));
   }
   function chooseBuddy(next) {
@@ -606,11 +612,17 @@
     // Full length to the vertices, round caps so same-color roads read as one continuous path.
     const x1 = a.x * S, y1 = a.y * S, x2 = b.x * S, y2 = b.y * S;
     const ghost = cls && cls.includes('ghost');
+    const mk = markFor(color);
+    const op = ghost ? .25 : .85;
+    let pin;
+    if (mk === 'stripe') pin = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.2" stroke-linecap="round" opacity="${op}"/>`;
+    else if (mk === 'dots') pin = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="3.5 7" opacity="${op}"/>`;
+    else pin = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="8 7" opacity="${ghost ? .2 : .4}"/>`;
     return `<g class="road${cls || ''}">` +
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="20" stroke-linecap="round" opacity="${ghost ? .55 : .95}"/>` +
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1b1b1b" stroke-width="14" stroke-linecap="round" opacity="${ghost ? .5 : 1}"/>` +
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="10" stroke-linecap="round" opacity="${ghost ? .7 : 1}"/>` +
-      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="8 7" opacity="${ghost ? .2 : .4}"/></g>`;
+      pin + `</g>`;
   }
   function renderSea() {
     const el = $('board-fx'), wrap = $('board-wrap');
@@ -886,7 +898,7 @@
       const seat = st.room.seats[i] || {};
       const cur = i === g.current && g.phase !== 'over';
       const away = !seat.bot && !seat.connected;
-      return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="--pc:${p.color};--pt:${tint(p.color, 0.22)}">` +
+      return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="${pcStyle(p.color, 0.22)}">` +
         `<span class="prow">${avatarHTML(p.avatar, p.color, 'xs')}<span class="pname">${esc(p.bot ? p.name.replace(/^Bot /, '') : p.name)}${away ? ' 📵' : ''}${seat.auto && !p.bot ? ' 🤖' : ''}</span></span>` +
         `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}</span>` +
         `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}</span>${gainBadge(i)}</button>`;

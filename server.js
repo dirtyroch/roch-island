@@ -9,10 +9,10 @@ const { decide } = require('./lib/bot');
 const pace = require('./lib/pace');
 const AV = require('./lib/avatars');
 
-// The first four are the classic seats. Teal and Pink join for 5-6 player games; they were picked to
-// stay apart from the first four (and from each other) under common color-blindness simulations.
-const COLORS = ['#e2453c', '#2f6fde', '#f08a24', '#8a4fd8', '#0fb3a6', '#e8559f'];
-const COLOR_NAMES = ['Red', 'Blue', 'Orange', 'Purple', 'Teal', 'Pink'];
+// The first four are the classic seats. Teal and Pink join for 5-6 player games.
+// Red, orange and pink are spread in hue and lightness (and orange/pink get a
+// stripe or dots on pieces) so they stay apart under common color-blindness.
+const { COLORS, COLOR_NAMES, browserScript } = require('./lib/colors');
 const BOT_NAMES = ['Bot Bubba', 'Bot Dottie', 'Bot Earl', 'Bot Lulu', 'Bot Hank', 'Bot Pearl'];
 const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ';
 const MAX_SEATS = 6; // 3-4 seats play the classic island, 5-6 the big island with partner turns
@@ -33,6 +33,7 @@ function createGameServer(opts = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use('/audio', express.static(path.join(__dirname, 'public', 'audio'), { maxAge: '7d' }));
+  app.get('/seat-colors.js', (_req, res) => res.type('application/javascript').send(browserScript()));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
   app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true, rooms: rooms.size }));
   const { LAYOUTS } = require('./lib/board');

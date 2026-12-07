@@ -91,3 +91,18 @@ test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', ()
   const reduce = css.split('@media (prefers-reduced-motion: reduce)')[1] || '';
   assert.ok(reduce.includes('.bob') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
 });
+
+test('orange settlements get a stripe and pink settlements get dots; red stays plain', () => {
+  const ART = loadArt();
+  const orange = ART.settlement(0, 0, '#ff6d00');
+  const pink = ART.settlement(0, 0, '#ff88f0');
+  const red = ART.settlement(0, 0, '#c21828');
+  assert.equal(ART.markKind('#ff6d00'), 'stripe');
+  assert.equal(ART.markKind('#ff88f0'), 'dots');
+  assert.equal(ART.markKind('#c21828'), 'plain');
+  assert.ok(orange.includes('class="pmark"') && orange.includes('L7,-10'), 'orange stripe');
+  assert.ok((pink.match(/class="pmark"/g) || []).length >= 2, 'pink has two dots');
+  assert.ok(!red.includes('class="pmark"'), 'red has no extra mark');
+  assert.ok(ART.city(0, 0, '#ff6d00').includes('class="pmark"'));
+  assert.ok(ART.city(0, 0, '#ff88f0').includes('class="pmark"'));
+});

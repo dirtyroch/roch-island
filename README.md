@@ -22,7 +22,7 @@ Picked automatically when the host starts with 5 or 6 seats (any mix of people a
 - Big island: 30 tiles (6 wood, 6 sheep, 6 wheat, 5 brick, 5 ore, 2 deserts), 28 numbers, 11 harbors (five 3:1, two sheep 2:1, one each of the rest). Deserts never touch, a 6 or 8 never touches another 6 or 8, the same number never sits next to itself, and three of the same resource never meet at one corner.
 - Bank: 24 of each resource. Development cards (34): 20 Knights, 5 Victory Points, 3 Road Building, 3 Year of Plenty, 3 Monopoly.
 - Partner turns (the official "paired players" rule, also used by CATAN Universe) instead of the Special Building Phase: after each turn, the player three seats to the left gets a short partner turn. They can build, trade with the bank or a harbor, and play one development card. They can't roll or trade with other players. That way everyone acts about as often as in a 4-player game and the wait between turns stays short.
-- Six colors: Red, Blue, White, Orange, Teal, Pink, chosen to stay apart for common color blindness.
+- Six colors: Red, Blue, Orange, Purple, Teal, Pink, chosen to stay apart for common color blindness. Red is a deeper true red, orange is a bright safety orange, and pink is a light hot magenta, so those three are easy to tell apart. Orange pieces also have a cream stripe and pink pieces have two cream dots, which still work if someone has trouble seeing the hues.
 - Phones show the six players as a compact 3-across grid. The camera fits and clamps to the bigger island, and the ocean and waves still fill every viewport.
 - 3–4 seat games are exactly the same as before (same boards from the same seed).
 

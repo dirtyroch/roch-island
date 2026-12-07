@@ -11,6 +11,28 @@
   const RES_NAME = { wood: 'Wood', brick: 'Brick', sheep: 'Sheep', wheat: 'Wheat', ore: 'Ore', desert: 'Desert' };
   const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
 
+  // Secondary marks on orange (stripe) and pink (dots) so those seats stay
+  // distinct from red when hues get harder to tell apart. Falls back to the
+  // same map if seat-colors.js has not loaded yet (unit tests).
+  const PIECE_MARK = { '#ff6d00': 'stripe', '#ff88f0': 'dots' };
+  function markKind(color) {
+    const pal = (typeof window !== 'undefined' && window.SEAT_PALETTE && window.SEAT_PALETTE.markFor);
+    if (pal) return window.SEAT_PALETTE.markFor(color);
+    return PIECE_MARK[String(color || '').toLowerCase()] || 'plain';
+  }
+  function pieceMark(color, kind) {
+    const k = kind || markKind(color);
+    if (k === 'stripe') return '<path class="pmark" d="M-9,8 L7,-10" stroke="#fff8e0" stroke-width="3.4" stroke-linecap="round"/>';
+    if (k === 'dots') return '<circle class="pmark" cx="-5.5" cy="-2" r="2.5" fill="#fff8e0"/><circle class="pmark" cx="5.5" cy="-2" r="2.5" fill="#fff8e0"/>';
+    return '';
+  }
+  function cityMark(color) {
+    const k = markKind(color);
+    if (k === 'stripe') return '<path class="pmark" d="M-16,10 L10,-16" stroke="#fff8e0" stroke-width="3.6" stroke-linecap="round"/>';
+    if (k === 'dots') return '<circle class="pmark" cx="-10" cy="6" r="2.6" fill="#fff8e0"/><circle class="pmark" cx="8" cy="-2" r="2.6" fill="#fff8e0"/>';
+    return '';
+  }
+
   function hexPoints(cx, cy, r) {
     const pts = [];
     for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); pts.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1)); }
@@ -71,10 +93,12 @@
   }
   function settlement(x, y, color) {
     return `<g class="piece" transform="translate(${x},${y})"><path d="M-14,13 L-14,-4 L0,-17 L14,-4 L14,13 Z" fill="${color}" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round"/>` +
+      pieceMark(color) +
       `<rect x="-4" y="2" width="8" height="11" fill="#1b1b1b" opacity=".35"/></g>`;
   }
   function city(x, y, color) {
     return `<g class="piece" transform="translate(${x},${y})"><path d="M-22,16 L-22,-4 L-8,-4 L-8,-14 L2,-24 L12,-14 L12,-2 L22,-2 L22,16 Z" fill="${color}" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round"/>` +
+      cityMark(color) +
       `<rect x="-16" y="3" width="6" height="6" fill="#1b1b1b" opacity=".35"/><rect x="-1" y="-10" width="6" height="7" fill="#1b1b1b" opacity=".35"/><rect x="12" y="5" width="6" height="11" fill="#1b1b1b" opacity=".35"/></g>`;
   }
   function bandit(x, y) {
@@ -88,7 +112,7 @@
     let g = '';
     const pos = [[0, 0], [17.3, 0], [-17.3, 0], [8.66, 15], [-8.66, 15], [8.66, -15], [-8.66, -15]];
     pos.forEach(([x, y], i) => { g += `<polygon points="${hexPoints(x, y, 9.6)}" fill="${COLORS[pal[i]]}" stroke="#f6e6bd" stroke-width="1.4"/>`; });
-    g += `<g transform="translate(0,1) scale(.45)">${settlement(0, 0, '#e2453c')}</g>`;
+    g += `<g transform="translate(0,1) scale(.45)">${settlement(0, 0, (window.SEAT_PALETTE && window.SEAT_PALETTE.COLORS[0]) || '#c21828')}</g>`;
     target.innerHTML = g;
   }
   function resArt(res) {
@@ -163,5 +187,5 @@
     return '<g class="wave-art" transform="scale(' + k + ')" pointer-events="none">' +
       d.map(p => '<path d="' + p + '" ' + o + '/>').join('') + '</g>';
   }
-  window.ART = { icon, mark, die, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, bandit, logo };
+  window.ART = { icon, mark, die, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, markKind, bandit, logo };
 })();
