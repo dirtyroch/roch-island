@@ -10,8 +10,8 @@ const pace = require('./lib/pace');
 const AV = require('./lib/avatars');
 
 // The first four are the classic seats. Teal and Pink join for 5-6 player games.
-// Red, orange and pink are spread in hue and lightness (and orange/pink get a
-// stripe or dots on pieces) so they stay apart under common color-blindness.
+// Red, orange and pink are spread in hue and lightness so they stay apart under
+// common color-blindness. Orange roads are dashed, pink roads are dotted.
 const { COLORS, COLOR_NAMES, browserScript } = require('./lib/colors');
 const BOT_NAMES = ['Bot Bubba', 'Bot Dottie', 'Bot Earl', 'Bot Lulu', 'Bot Hank', 'Bot Pearl'];
 const CODE_CHARS = 'BCDFGHJKLMNPQRSTVWXZ';

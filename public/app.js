@@ -25,7 +25,6 @@
   const AVATARS = ['🦖', '🦕', '🐊', '🐢', '🦎', '🐉', '🐲', '🥚', '🌋', '🦴', '🌵', '🤠', '🐸', '🦊', '🐼', '🐙', '🦄', '🐧'];
   const pal = window.SEAT_PALETTE;
   const SEAT_COLORS = pal.SEATS.map(s => [s.hex, s.name]);
-  const markFor = pal.markFor;
   const onColorText = pal.onColorText;
   const MAX_SEATS = 6;
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
@@ -492,9 +491,7 @@
     setHTML($('color-picker'), SEAT_COLORS.map(([c, name]) => {
       const owner = r.seats.find(s => s.color === c);
       const taken = owner && owner.id !== pid;
-      const mk = markFor(c);
-      const mark = taken ? '' : (mk === 'plain' ? '' : `<span class="cmark cmark-${mk}" aria-hidden="true"></span>`);
-      return `<button type="button" class="${c === cur.color ? 'sel' : ''}${taken ? ' taken' : ''}" data-c="${c}" data-mark="${mk}" style="background:${c}"${taken ? ' disabled' : ''} aria-label="${name}${taken ? ' (taken)' : ''}">${taken ? avatarHTML(owner.avatar, c, 'xs') : mark}</button>`;
+      return `<button type="button" class="${c === cur.color ? 'sel' : ''}${taken ? ' taken' : ''}" data-c="${c}" style="background:${c}"${taken ? ' disabled' : ''} aria-label="${name}${taken ? ' (taken)' : ''}">${taken ? avatarHTML(owner.avatar, c, 'xs') : ''}</button>`;
     }).join(''));
   }
   function chooseBuddy(next) {
@@ -610,19 +607,8 @@
   }
   function roadLine(a, b, color, cls) {
     // Full length to the vertices, round caps so same-color roads read as one continuous path.
-    const x1 = a.x * S, y1 = a.y * S, x2 = b.x * S, y2 = b.y * S;
-    const ghost = cls && cls.includes('ghost');
-    const mk = markFor(color);
-    const op = ghost ? .25 : .85;
-    let pin;
-    if (mk === 'stripe') pin = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.2" stroke-linecap="round" opacity="${op}"/>`;
-    else if (mk === 'dots') pin = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="3.5 7" opacity="${op}"/>`;
-    else pin = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="8 7" opacity="${ghost ? .2 : .4}"/>`;
-    return `<g class="road${cls || ''}">` +
-      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="20" stroke-linecap="round" opacity="${ghost ? .55 : .95}"/>` +
-      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1b1b1b" stroke-width="14" stroke-linecap="round" opacity="${ghost ? .5 : 1}"/>` +
-      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="10" stroke-linecap="round" opacity="${ghost ? .7 : 1}"/>` +
-      pin + `</g>`;
+    // Body color is the exact player hex (same as the house). Orange is dashed, pink dotted.
+    return A.road(a.x * S, a.y * S, b.x * S, b.y * S, color, cls || '');
   }
   function renderSea() {
     const el = $('board-fx'), wrap = $('board-wrap');

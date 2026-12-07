@@ -11,26 +11,31 @@
   const RES_NAME = { wood: 'Wood', brick: 'Brick', sheep: 'Sheep', wheat: 'Wheat', ore: 'Ore', desert: 'Desert' };
   const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
 
-  // Secondary marks on orange (stripe) and pink (dots) so those seats stay
-  // distinct from red when hues get harder to tell apart. Falls back to the
-  // same map if seat-colors.js has not loaded yet (unit tests).
-  const PIECE_MARK = { '#ff6d00': 'stripe', '#ff88f0': 'dots' };
-  function markKind(color) {
-    const pal = (typeof window !== 'undefined' && window.SEAT_PALETTE && window.SEAT_PALETTE.markFor);
-    if (pal) return window.SEAT_PALETTE.markFor(color);
-    return PIECE_MARK[String(color || '').toLowerCase()] || 'plain';
+  // Road patterns (not painted on houses): orange dashed, pink dotted, everyone
+  // else solid. The road body is the exact player hex, same fill as the house.
+  const ROAD_STYLE = { '#ff6d00': 'dashed', '#ff88f0': 'dotted' };
+  function roadStyle(color) {
+    const pal = (typeof window !== 'undefined' && window.SEAT_PALETTE && window.SEAT_PALETTE.roadStyle);
+    if (pal) return window.SEAT_PALETTE.roadStyle(color);
+    return ROAD_STYLE[String(color || '').toLowerCase()] || 'solid';
   }
-  function pieceMark(color, kind) {
-    const k = kind || markKind(color);
-    if (k === 'stripe') return '<path class="pmark" d="M-9,8 L7,-10" stroke="#fff8e0" stroke-width="3.4" stroke-linecap="round"/>';
-    if (k === 'dots') return '<circle class="pmark" cx="-5.5" cy="-2" r="2.5" fill="#fff8e0"/><circle class="pmark" cx="5.5" cy="-2" r="2.5" fill="#fff8e0"/>';
-    return '';
-  }
-  function cityMark(color) {
-    const k = markKind(color);
-    if (k === 'stripe') return '<path class="pmark" d="M-16,10 L10,-16" stroke="#fff8e0" stroke-width="3.6" stroke-linecap="round"/>';
-    if (k === 'dots') return '<circle class="pmark" cx="-10" cy="6" r="2.6" fill="#fff8e0"/><circle class="pmark" cx="8" cy="-2" r="2.6" fill="#fff8e0"/>';
-    return '';
+  // x,y already in board pixels (caller multiplies by S). Black outline, then a
+  // full-opacity body in the player's color so the road matches the house.
+  function road(x1, y1, x2, y2, color, cls) {
+    const ghost = cls && String(cls).includes('ghost');
+    const style = roadStyle(color);
+    const bodyOp = ghost ? 0.7 : 1;
+    const outlineOp = ghost ? 0.5 : 1;
+    let pattern = '';
+    if (style === 'dashed') {
+      pattern = `<line class="road-pattern" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="10 8" opacity="${ghost ? .4 : 1}"/>`;
+    } else if (style === 'dotted') {
+      pattern = `<line class="road-pattern" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="3.5 7" opacity="${ghost ? .4 : 1}"/>`;
+    }
+    return `<g class="road${cls || ''}">` +
+      `<line class="road-outline" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1b1b1b" stroke-width="16" stroke-linecap="round" opacity="${outlineOp}"/>` +
+      `<line class="road-body" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="10" stroke-linecap="round" opacity="${bodyOp}"/>` +
+      pattern + `</g>`;
   }
 
   function hexPoints(cx, cy, r) {
@@ -93,12 +98,10 @@
   }
   function settlement(x, y, color) {
     return `<g class="piece" transform="translate(${x},${y})"><path d="M-14,13 L-14,-4 L0,-17 L14,-4 L14,13 Z" fill="${color}" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round"/>` +
-      pieceMark(color) +
       `<rect x="-4" y="2" width="8" height="11" fill="#1b1b1b" opacity=".35"/></g>`;
   }
   function city(x, y, color) {
     return `<g class="piece" transform="translate(${x},${y})"><path d="M-22,16 L-22,-4 L-8,-4 L-8,-14 L2,-24 L12,-14 L12,-2 L22,-2 L22,16 Z" fill="${color}" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round"/>` +
-      cityMark(color) +
       `<rect x="-16" y="3" width="6" height="6" fill="#1b1b1b" opacity=".35"/><rect x="-1" y="-10" width="6" height="7" fill="#1b1b1b" opacity=".35"/><rect x="12" y="5" width="6" height="11" fill="#1b1b1b" opacity=".35"/></g>`;
   }
   function bandit(x, y) {
@@ -187,5 +190,5 @@
     return '<g class="wave-art" transform="scale(' + k + ')" pointer-events="none">' +
       d.map(p => '<path d="' + p + '" ' + o + '/>').join('') + '</g>';
   }
-  window.ART = { icon, mark, die, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, markKind, bandit, logo };
+  window.ART = { icon, mark, die, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, road, roadStyle, bandit, logo };
 })();

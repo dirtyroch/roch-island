@@ -92,17 +92,36 @@ test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', ()
   assert.ok(reduce.includes('.bob') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
 });
 
-test('orange settlements get a stripe and pink settlements get dots; red stays plain', () => {
+test('houses are plain fills; roads use the same color, with dashed orange and dotted pink', () => {
   const ART = loadArt();
-  const orange = ART.settlement(0, 0, '#ff6d00');
-  const pink = ART.settlement(0, 0, '#ff88f0');
-  const red = ART.settlement(0, 0, '#c21828');
-  assert.equal(ART.markKind('#ff6d00'), 'stripe');
-  assert.equal(ART.markKind('#ff88f0'), 'dots');
-  assert.equal(ART.markKind('#c21828'), 'plain');
-  assert.ok(orange.includes('class="pmark"') && orange.includes('L7,-10'), 'orange stripe');
-  assert.ok((pink.match(/class="pmark"/g) || []).length >= 2, 'pink has two dots');
-  assert.ok(!red.includes('class="pmark"'), 'red has no extra mark');
-  assert.ok(ART.city(0, 0, '#ff6d00').includes('class="pmark"'));
-  assert.ok(ART.city(0, 0, '#ff88f0').includes('class="pmark"'));
+  const pal = require('../lib/colors');
+  assert.equal(ART.roadStyle('#ff6d00'), 'dashed');
+  assert.equal(ART.roadStyle('#ff88f0'), 'dotted');
+  for (const c of ['#c21828', '#2f6fde', '#8a4fd8', '#0fb3a6']) assert.equal(ART.roadStyle(c), 'solid');
+
+  for (const seat of pal.SEATS) {
+    const house = ART.settlement(0, 0, seat.hex);
+    const city = ART.city(0, 0, seat.hex);
+    const rd = ART.road(0, 0, 40, 0, seat.hex, '');
+    assert.ok(house.includes(`fill="${seat.hex}"`), seat.name + ' settlement fill');
+    assert.ok(city.includes(`fill="${seat.hex}"`), seat.name + ' city fill');
+    assert.ok(!house.includes('class="pmark"') && !city.includes('class="pmark"') && !house.includes('fff8e0') && !city.includes('fff8e0'), seat.name + ' house has no cream mark');
+    const body = rd.match(/class="road-body"[^>]*>/);
+    assert.ok(body, seat.name + ' has a road body');
+    assert.ok(body[0].includes(`stroke="${seat.hex}"`), seat.name + ' road body is the player color');
+    assert.ok(/opacity="1"/.test(body[0]), seat.name + ' road body is full opacity');
+    // no second player-color stroke at a reduced opacity that would shift the hue
+    const colorStrokes = [...rd.matchAll(/stroke="(#[0-9a-fA-F]{6})"/g)].map(m => m[1].toLowerCase());
+    assert.ok(colorStrokes.includes(seat.hex), seat.name + ' uses owner color');
+    assert.ok(colorStrokes.every(c => c === seat.hex || c === '#1b1b1b' || c === '#fff8e0'), seat.name + ' road only uses owner color, black outline, or cream pattern');
+    if (seat.road === 'dashed') {
+      assert.match(rd, /class="road-pattern"[^>]*stroke-dasharray="10 8"/, 'orange road is dashed');
+    } else if (seat.road === 'dotted') {
+      assert.match(rd, /class="road-pattern"[^>]*stroke-dasharray="3.5 7"/, 'pink road is dotted');
+    } else {
+      assert.ok(!rd.includes('road-pattern') && !rd.includes('#fff8e0'), seat.name + ' road is solid (no cream pattern)');
+    }
+  }
+  const ghost = ART.road(0, 0, 40, 0, '#c21828', ' ghost');
+  assert.match(ghost, /class="road-body"[^>]*stroke="#c21828"/);
 });

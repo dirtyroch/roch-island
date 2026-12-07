@@ -19,14 +19,16 @@ function cvdDE(a, b, mode) {
   return deltaE2000(simulate(a, mode), simulate(b, mode));
 }
 
-test('palette names and marks: classic four plus teal and pink, orange striped, pink dotted', () => {
+test('palette names and road styles: orange dashed, pink dotted, the rest solid', () => {
   assert.deepEqual(pal.COLOR_NAMES, ['Red', 'Blue', 'Orange', 'Purple', 'Teal', 'Pink']);
   assert.equal(new Set(pal.COLORS).size, 6);
-  assert.equal(pal.markFor('#ff6d00'), 'stripe');
-  assert.equal(pal.markFor('#FF6D00'), 'stripe');
-  assert.equal(pal.markFor('#ff88f0'), 'dots');
-  assert.equal(pal.markFor('#c21828'), 'plain');
-  assert.equal(pal.markFor('#2f6fde'), 'plain');
+  assert.equal(pal.roadStyle('#ff6d00'), 'dashed');
+  assert.equal(pal.roadStyle('#FF6D00'), 'dashed');
+  assert.equal(pal.roadStyle('#ff88f0'), 'dotted');
+  assert.equal(pal.roadStyle('#c21828'), 'solid');
+  assert.equal(pal.roadStyle('#2f6fde'), 'solid');
+  assert.equal(pal.roadStyle('#8a4fd8'), 'solid');
+  assert.equal(pal.roadStyle('#0fb3a6'), 'solid');
   assert.equal(pal.onColorText('#c21828'), '#fff8ec');
   assert.equal(pal.onColorText('#2f6fde'), '#fff8ec');
   assert.equal(pal.onColorText('#8a4fd8'), '#fff8ec');
@@ -63,7 +65,7 @@ test('all six colors stay distinct in normal vision; pieces read on every tile a
     for (const [tile, hex] of Object.entries(TILES)) {
       if (tile === 'ink') continue;
       // Blue on ocean and orange on brick are the tightest pairs; the black
-      // piece outline plus orange's stripe keep those readable below 20.
+      // piece outline keeps those readable below 20.
       const floor = (s.name === 'Blue' && tile === 'ocean') || (s.name === 'Orange' && tile === 'brick') ? 13 : 15;
       const d = deltaE2000(s.hex, hex);
       assert.ok(d >= floor, `${s.name} vs ${tile} ΔE ${d.toFixed(1)} (need ≥ ${floor})`);
@@ -77,8 +79,11 @@ test('all six colors stay distinct in normal vision; pieces read on every tile a
 test('server, client script, howto and art all use the same palette', async () => {
   const src = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   assert.match(src('public/index.html'), /seat-colors\.js/);
-  assert.match(src('public/art.js'), /'#ff6d00': 'stripe'/);
-  assert.match(src('public/art.js'), /'#ff88f0': 'dots'/);
+  assert.match(src('public/art.js'), /'#ff6d00': 'dashed'/);
+  assert.match(src('public/art.js'), /'#ff88f0': 'dotted'/);
+  assert.doesNotMatch(src('public/art.js'), /pmark|pieceMark|cmark-stripe/);
+  assert.doesNotMatch(src('public/app.js'), /cmark|markFor|pmark/);
+  assert.doesNotMatch(src('public/style.css'), /cmark-stripe|cmark-dots/);
   assert.match(src('public/howto.js'), /#c21828/);
   assert.match(src('public/howto.js'), /#ff6d00/);
   assert.match(src('public/howto.js'), /#ff88f0/);
@@ -96,7 +101,8 @@ test('server, client script, howto and art all use the same palette', async () =
     vm.runInNewContext(js, ctx);
     assert.deepEqual([...ctx.window.SEAT_PALETTE.COLORS], pal.COLORS);
     assert.deepEqual([...ctx.window.SEAT_PALETTE.COLOR_NAMES], pal.COLOR_NAMES);
-    assert.equal(ctx.window.SEAT_PALETTE.markFor('#ff6d00'), 'stripe');
+    assert.equal(ctx.window.SEAT_PALETTE.roadStyle('#ff6d00'), 'dashed');
+    assert.equal(ctx.window.SEAT_PALETTE.roadStyle('#ff88f0'), 'dotted');
     assert.equal(ctx.window.SEAT_PALETTE.onColorText('#ff88f0'), '#22303a');
   } finally { srv.close(); }
 });
