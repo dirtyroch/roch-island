@@ -277,5 +277,5 @@ test('how to play: 17 original cards, no mention of any other game name', () => 
   assert.equal((html.match(/class="hw-card/g) || []).length, 17);
   assert.ok((html.match(/<svg/g) || []).length >= 13, 'cards carry inline diagrams');
   assert.ok(!/catan|settlers/i.test(html), 'must not name the original game');
-  for (const must of ['10 points', 'Roll', '7', 'Longest Road', 'Largest Army', 'harbor', 'gap of two', 'partner turn', '30 tiles', 'Speed Mode']) assert.ok(html.includes(must), must);
+  for (const must of ['10 points', 'Roll', '7', 'Longest Road', 'Largest Army', 'harbor', 'gap of two', 'partner turn', '30 tiles', 'Speed Mode', 'Bot difficulty']) assert.ok(html.includes(must), must);
 });

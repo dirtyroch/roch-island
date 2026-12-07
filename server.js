@@ -5,7 +5,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const E = require('./lib/engine');
-const { decide } = require('./lib/bot');
+const { decideLevel, normLevel } = require('./lib/bot');
 const pace = require('./lib/pace');
 const SM = require('./lib/speedmode');
 const AV = require('./lib/avatars');
@@ -69,7 +69,7 @@ function createGameServer(opts = {}) {
   function freeColor(room) { return COLORS.findIndex(c => !room.seats.some(s => s.color === c)); }
 
   function newRoom(host) {
-    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0, speedMode: 'off', clock: null };
+    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0, speedMode: 'off', botLevel: 'hard', clock: null };
     rooms.set(room.code, room);
     return room;
   }
@@ -95,7 +95,7 @@ function createGameServer(opts = {}) {
 
   function roomView(room) {
     return {
-      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed, speedMode: SM.normMode(room.speedMode),
+      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed, speedMode: SM.normMode(room.speedMode), botLevel: normLevel(room.botLevel),
       seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, avatar: s.avatar, bot: s.bot, auto: s.auto, connected: s.connected })),
     };
   }
@@ -196,7 +196,7 @@ function createGameServer(opts = {}) {
       for (const i of ready) {
         if (!room.seats[i] || !room.seats[i].auto) continue;
         let a;
-        try { a = decide(room.game, i); } catch (e) { a = null; console.error('bot decide', e); }
+        try { a = decideLevel(room.game, i, room.botLevel); } catch (e) { a = null; console.error('bot decide', e); }
         if (!a) continue;
         try { E.apply(room.game, i, a); } catch (e) {
           room.errors++;
@@ -332,6 +332,14 @@ function createGameServer(opts = {}) {
     socket.on('speed', (d = {}) => {
       if (!hostOnly()) return;
       room.speed = pace.normSpeed(d.speed);
+      broadcast(room);
+    });
+    // Lobby only: the host picks how clever the bots are (Easy / Hard = the usual bots / Extreme).
+    socket.on('botLevel', (d = {}) => {
+      if (!hostOnly() || room.game) return;
+      const l = normLevel(d.level);
+      if (l === room.botLevel) return;
+      room.botLevel = l;
       broadcast(room);
     });
     // Lobby only: the host picks Speed Mode (a time limit per turn). It locks when the game starts.

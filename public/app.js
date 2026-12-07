@@ -488,6 +488,24 @@
     $('sm-note').textContent = (host ? '' : 'The host picks. ') + (cur === 'off' ? 'No time limit. Pick a time to give each turn a countdown.' : `When time runs out, the game finishes the turn.${detail}`);
   }
 
+  const BL_TEXT = {
+    easy: ['Beginner-friendly', 'Easy bots take it slow: weaker starting spots, fewer trades and builds, and a random bandit.'],
+    hard: ['The usual bots', 'Hard is the standard bot: solid builders that always take good spots.'],
+    extreme: ['Strong players', 'Extreme bots plan ahead, trade smart, and rob and block whoever is winning.'],
+  };
+  function renderBotLevelLobby() {
+    const r = st.room, host = r.hostId === pid;
+    const cur = r.botLevel || 'hard';
+    document.querySelectorAll('#bot-level [data-bot-level]').forEach(b => {
+      const v = b.dataset.botLevel;
+      b.classList.toggle('on', v === cur); b.setAttribute('aria-pressed', String(v === cur));
+      b.disabled = !host;
+      b.onclick = host ? () => { if (v !== (st.room.botLevel || 'hard')) socket.emit('botLevel', { level: v }); } : null;
+    });
+    $('bl-sub').textContent = BL_TEXT[cur][0];
+    $('bl-note').textContent = (host ? '' : 'The host picks. ') + BL_TEXT[cur][1];
+  }
+
   let clockTimer = null, clockSkew = 0;
   function turnClock() {
     const g = G();
@@ -529,7 +547,7 @@
     // On a wide screen the buddy picker sits under the QR code so the player list and Start stay on screen.
     // Phones keep the single column; the lobby scrolls if it still does not fit, starting at the room code.
     const wide = window.matchMedia && window.matchMedia('(min-width: 900px) and (min-height: 540px)').matches;
-    const bud = $('buddy'), sm = $('speed-mode'), left = document.querySelector('.lc-left'), right = document.querySelector('.lc-right');
+    const bud = $('buddy'), sm = $('speed-mode'), bl = $('bot-level'), left = document.querySelector('.lc-left'), right = document.querySelector('.lc-right');
     if (bud && left && right) {
       const want = wide ? left : right;
       if (bud.parentNode !== want) { if (want === left) left.appendChild(bud); else right.insertBefore(bud, right.firstChild); }
@@ -537,8 +555,11 @@
     // Speed Mode rides under the QR code on a wide screen (right column keeps Start and Leave on screen),
     // and sits above the host buttons on a phone so nobody has to scroll for it.
     if (sm && left && right) {
-      if (wide) { if (sm.parentNode !== left) left.appendChild(sm); }
-      else if (sm.nextElementSibling !== $('host-tools')) right.insertBefore(sm, $('host-tools'));
+      if (wide) { if (sm.parentNode !== left) left.appendChild(sm); if (bl && bl.parentNode !== left) left.appendChild(bl); }
+      else {
+        if (sm.nextElementSibling !== $('host-tools')) right.insertBefore(sm, $('host-tools'));
+        if (bl && bl.nextElementSibling !== $('host-tools')) right.insertBefore(bl, $('host-tools'));
+      }
     }
     renderBuddyPicker(r);
     $('btn-bot').disabled = r.seats.length >= MAX_SEATS;
@@ -547,6 +568,7 @@
     const island = n >= 5 ? `Big island for ${n}: 30 tiles, and partner turns so nobody waits long.` : n >= 3 ? `Classic island for ${n}. Add a 5th or 6th seat for the big island.` : '';
     $('lobby-note').textContent = host ? (n < 3 ? 'You need 3 to 6 players. Invite family or add a bot.' : 'Ready when you are. ' + island) : (n >= 3 ? island + ' ' : '') + 'Waiting for the host to start.';
     renderSpeedModeLobby();
+    renderBotLevelLobby();
   }
 
   function renderBuddyPicker(r) {
