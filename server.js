@@ -7,6 +7,7 @@ const QRCode = require('qrcode');
 const E = require('./lib/engine');
 const { decide } = require('./lib/bot');
 const pace = require('./lib/pace');
+const SM = require('./lib/speedmode');
 const AV = require('./lib/avatars');
 
 // The first four are the classic seats. Teal and Pink join for 5-6 player games.
@@ -68,7 +69,7 @@ function createGameServer(opts = {}) {
   function freeColor(room) { return COLORS.findIndex(c => !room.seats.some(s => s.color === c)); }
 
   function newRoom(host) {
-    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0 };
+    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0, speedMode: 'off', clock: null };
     rooms.set(room.code, room);
     return room;
   }
@@ -94,18 +95,85 @@ function createGameServer(opts = {}) {
 
   function roomView(room) {
     return {
-      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed,
+      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed, speedMode: SM.normMode(room.speedMode),
       seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, avatar: s.avatar, bot: s.bot, auto: s.auto, connected: s.connected })),
     };
   }
+  // ---------- Speed Mode clock (server-authoritative) ----------
+  const clockScale = Number(opts.clockScale || process.env.SPEED_SCALE || 1); // tests only: 0.01 = 100x faster
+  // true when nobody human is on the clock: a bot seat, or a discard where only bots still owe cards
+  const botOnClock = (room) => (kind, g) => {
+    const seats = kind === 'discard' ? Object.keys((g.pending && g.pending.discard) || {}).map(Number) : [g.current];
+    return seats.length > 0 && !seats.some(i => room.seats[i] && !room.seats[i].auto);
+  };
+  function armClock(room) {
+    const c = room.clock;
+    if (!room.game || !c) return;
+    const a = c.active && !c.active.idle ? c.active : null;
+    const tag = a ? a.key + ':' + a.endsAt : null;
+    if (c.timerFor === tag) return;
+    if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+    c.timerFor = tag;
+    if (!a) return;
+    const my = a;
+    c.timer = setTimeout(() => {
+      c.timer = null; c.timerFor = null;
+      if (!rooms.has(room.code) || !room.game || room.clock !== c || c.active !== my) return;
+      expireClock(room);
+    }, Math.max(0, a.endsAt - Date.now()));
+  }
+  function expireClock(room) {
+    const c = room.clock, g = room.game;
+    const a = c.active;
+    if (!a || g.phase === 'over') return;
+    const res = SM.resolveTimeout(g, a, room);
+    E.noteTimeout(g, res.seat, res.kind, res.did, timeoutText(g, res));
+    broadcast(room);
+  }
+  function timeoutText(g, res) {
+    const d = res.did;
+    const who = g.players[res.seat] ? g.players[res.seat].name : 'Someone';
+    if (res.kind === 'discard') {
+      const names = [...new Set(res.autoSeats)].map(i => g.players[i].name);
+      return `Time’s up: ${names.length ? names.join(', ') : 'players'} discarded automatically.`;
+    }
+    if (res.kind === 'setup') return `Time’s up: the bot placed for ${who}.`;
+    if (res.kind === 'robber') {
+      const bits = [];
+      if (d.includes('tradeCancelled')) bits.push('their trade offer was cancelled');
+      return `Time’s up: the bandit was moved for ${who}${bits.length ? ', ' + bits.join(', ') : ''}.`;
+    }
+    const bits = [];
+    if (d.includes('tradeCancelled')) bits.push('their trade offer was cancelled');
+    if (d.includes('tradeMade')) bits.push('the accepted trade went through');
+    if (d.includes('rolled')) bits.push('the dice were rolled for them');
+    if (d.includes('discarded')) bits.push('discards were made');
+    if (d.includes('bandit')) bits.push('the bandit moved');
+    if (d.includes('freeRoads')) bits.push('free roads were placed');
+    if (d.includes('ended')) bits.push('their turn ended');
+    return `${who} ran out of time${bits.length ? ': ' + bits.join(', ') : ''}.`;
+  }
+
+  function syncClock(room) {
+    if (!room.game) { if (room.clock && room.clock.timer) clearTimeout(room.clock.timer); room.clock = null; return; }
+    SM.sync(room, Date.now(), botOnClock(room), clockScale);
+    armClock(room);
+  }
+  function clockView(room) {
+    const v = SM.view(room, Date.now());
+    return v;
+  }
+
   function broadcast(room) {
     room.touched = Date.now();
+    syncClock(room);
     const rv = roomView(room);
+    const cv = room.game ? clockView(room) : null;
     for (const [sid, pid] of room.sockets) {
       const sock = io.sockets.sockets.get(sid);
       if (!sock) { room.sockets.delete(sid); continue; }
       const seat = seatOf(room, pid);
-      sock.emit('state', { you: pid, room: rv, game: room.game ? E.viewFor(room.game, seat >= 0 ? seat : null) : null });
+      sock.emit('state', { you: pid, room: rv, game: room.game ? Object.assign(E.viewFor(room.game, seat >= 0 ? seat : null), { clock: cv }) : null });
     }
     scheduleBots(room);
   }
@@ -144,6 +212,8 @@ function createGameServer(opts = {}) {
   function startGame(room) {
     const seed = Math.floor(rnd() * 2 ** 32);
     room.paceN = 0;
+    if (room.clock && room.clock.timer) clearTimeout(room.clock.timer);
+    room.clock = null; // a rematch starts fresh clocks; the chosen Speed Mode carries over
     room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, avatar: s.avatar, bot: s.bot })), seed);
   }
 
@@ -264,6 +334,14 @@ function createGameServer(opts = {}) {
       room.speed = pace.normSpeed(d.speed);
       broadcast(room);
     });
+    // Lobby only: the host picks Speed Mode (a time limit per turn). It locks when the game starts.
+    socket.on('speedMode', (d = {}) => {
+      if (!hostOnly() || room.game) return;
+      const m = SM.normMode(d.mode);
+      if (m === room.speedMode) return;
+      room.speedMode = m;
+      broadcast(room);
+    });
     socket.on('rematch', () => {
       if (!hostOnly() || !room.game || room.game.phase !== 'over') return;
       if (room.timer) { clearTimeout(room.timer); room.timer = null; }
@@ -284,7 +362,7 @@ function createGameServer(opts = {}) {
 
   const sweeper = setInterval(() => {
     const now = Date.now();
-    for (const [code, r] of rooms) if (now - r.touched > ROOM_TTL && !r.sockets.size) { if (r.timer) clearTimeout(r.timer); rooms.delete(code); }
+    for (const [code, r] of rooms) if (now - r.touched > ROOM_TTL && !r.sockets.size) { if (r.timer) clearTimeout(r.timer); if (r.clock && r.clock.timer) clearTimeout(r.clock.timer); rooms.delete(code); }
   }, 60000);
   sweeper.unref();
 
@@ -292,7 +370,7 @@ function createGameServer(opts = {}) {
     app, server, io, rooms,
     refresh(code) { const r = rooms.get(code); if (r) broadcast(r); }, // test harness hook
     listen(port, cb) { return server.listen(port, cb); },
-    close() { clearInterval(sweeper); for (const r of rooms.values()) if (r.timer) clearTimeout(r.timer); io.close(); server.close(); },
+    close() { clearInterval(sweeper); for (const r of rooms.values()) { if (r.timer) clearTimeout(r.timer); if (r.clock && r.clock.timer) clearTimeout(r.clock.timer); } io.close(); server.close(); },
   };
 }
 

@@ -216,6 +216,22 @@
       text: ['Build the <b>longest unbroken road</b> (at least 5) to take Longest Road. Play the <b>most Knights</b> (at least 3) to take Largest Army.', 'Each bonus is worth <b>2 points</b>, but someone else can steal it by beating you. A rival settlement in the middle of your road can cut it.'],
     },
     {
+      title: 'Speed Mode', color: '#e3f4ea',
+      art: svg(340, 230, (() => {
+        const face = (cx, cy, r, frac, col) => `<circle cx="${cx}" cy="${cy}" r="${r + 7}" fill="#c9a15a" stroke="#1b1b1b" stroke-width="3"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fffdf6" stroke="#1b1b1b" stroke-width="3"/><rect x="${cx - 7}" y="${cy - r - 17}" width="14" height="12" rx="3" fill="#c9a15a" stroke="#1b1b1b" stroke-width="3"/>` +
+          [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2; return `<line x1="${cx + Math.sin(a) * (r - 8)}" y1="${cy - Math.cos(a) * (r - 8)}" x2="${cx + Math.sin(a) * (r - 2)}" y2="${cy - Math.cos(a) * (r - 2)}" stroke="#1b1b1b" stroke-width="3"/>`; }).join('') +
+          `<line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(frac * 2 * Math.PI) * (r - 16)}" y2="${cy - Math.cos(frac * 2 * Math.PI) * (r - 16)}" stroke="${col}" stroke-width="5" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="4" fill="${col}"/>`;
+        const seg = (x, label, on) => pill(x, 12, 76, 34, on ? '#1f7a4d' : '#eef2f4', on ? '#14532f' : '#9aa5ab') + tx(x + 38, 35, label, 16, 900, on ? '#fff' : C.ink);
+        let o = seg(10, 'Off', false) + seg(92, '60 sec', true) + seg(174, '2 min', false) + seg(256, '5 min', false);
+        o += face(78, 132, 40, 0.3, C.green) + face(262, 132, 40, 0.88, C.warn);
+        o += pill(150, 112, 80, 36, '#fff', '#9aa5ab') + tx(190, 137, '0:42', 20, 900);
+        o += pill(222, 176, 80, 36, '#ffd84d', '#8a6a12') + tx(262, 201, '0:07', 20, 900, '#4a2d00');
+        o += tx(78, 206, 'Plenty of time', 14, 800, '#3f6b4c') + tx(190, 92 + 140, '', 1);
+        return o;
+      })()),
+      text: ['In the lobby the host can pick <b>Speed Mode</b>: <b>Off</b> (no limit, the usual game), <b>60 sec</b>, <b>2 min</b> or <b>5 min</b> per turn. It locks when the game starts, and a countdown shows at the top of every phone.', 'In the last <b>10 seconds</b> the clock turns <b>yellow</b>. When time runs out the game finishes your turn for you: it rolls if you haven’t, cancels an open trade offer, and ends the turn. Discards and moving the bandit after a 7 get their own shorter clock, and your turn clock pauses meanwhile. Partner turns get half the time. Bots are never slowed down.'],
+    },
+    {
       title: 'Adding up to 10', color: '#ffe9b8',
       art: svg(340, 220, `
         ${tx(170, 22, 'One way to reach 10 points', 15, 800)}

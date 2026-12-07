@@ -159,6 +159,7 @@
   socket.on('oops', (d) => toast(d.msg, true));
   socket.on('disconnect', () => toast('Reconnecting…'));
   socket.on('state', (d) => {
+    if (d.game && d.game.clock && d.game.clock.now) clockSkew = d.game.clock.now - Date.now(); // phones' clocks can be off
     const prevSpeed = st.room && st.room.speed;
     st.room = d.room; const prev = st.game; st.game = d.game;
     st.announced = false;
@@ -197,7 +198,7 @@
   const FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const PIECE_ICON = { road: '🛤️', settlement: '🏠', city: '🏙️' };
   const PIECE_NAME = { road: 'road', settlement: 'settlement', city: 'city' };
-  const PRIORITY = ['win', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeClosed', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
+  const PRIORITY = ['win', 'timeout', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeClosed', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
   const resTok = (r) => `{{${r}}}`;
   const gainsOf = (e) => Object.entries(e.got || {}).map(([r, n]) => `+${n}${resTok(r)}`).join(' ');
   const bundleEmoji = (b) => RES.filter(r => b && b[r]).map(r => `${b[r]}${resTok(r)}`).join(' ');
@@ -222,6 +223,7 @@
     let head = { seat: e.seat === undefined ? null : e.seat, icon: '', title: '' };
     switch (kind) {
       case 'win': head = { seat: e.seat, icon: '🏆', title: `${nm(e.seat)} won the game!` }; break;
+      case 'timeout': head = { seat: e.seat, icon: '⏱️', title: timeoutTitle(e, nm) }; break;
       case 'start': head = { seat: null, icon: '⚔️', title: 'The game begins!' }; subs.push(`${nm(g.current)} ${g.current === mine ? 'place' : 'places'} first`); break;
       case 'roll': {
         const sum = e.dice[0] + e.dice[1];
@@ -283,6 +285,22 @@
     head.sub = subs.filter(Boolean).slice(0, 2).join(' · ');
     head.kind = kind;
     return head;
+  }
+
+  function timeoutTitle(e, nm) {
+    const who = e.seat === undefined || e.seat === null ? 'Someone' : nm(e.seat);
+    const d = e.did || [];
+    if (e.kind === 'discard') return 'Time’s up: discards were made automatically';
+    if (e.kind === 'setup') return `Time’s up: the bot placed for ${who}`;
+    if (e.kind === 'robber') return `Time’s up: the bandit was moved for ${who}`;
+    const bits = [];
+    if (d.includes('tradeCancelled')) bits.push('trade offer cancelled');
+    if (d.includes('tradeMade')) bits.push('accepted trade went through');
+    if (d.includes('rolled')) bits.push('dice rolled');
+    if (d.includes('discarded')) bits.push('discards made');
+    if (d.includes('freeRoads')) bits.push('free roads placed');
+    if (d.includes('ended')) bits.push('turn ended');
+    return `${who} ran out of time${bits.length ? ': ' + bits.join(', ') : ''}`;
   }
 
   function showBanner(d, g) {
@@ -450,6 +468,52 @@
   window.__playSteal = playStealAnim; // used by the screenshot harness
   window.__rochAct = (a) => act(a); // browser playtest hook: same socket and server checks as a tap
 
+  // ---------- Speed Mode: lobby picker + server countdown ----------
+  const SM_LABEL = { off: 'Off', '60': '60 sec', '120': '2 min', '300': '5 min' };
+  const SM_LIMITS = { '60': { partner: 30, discard: 20, robber: 20 }, '120': { partner: 60, discard: 30, robber: 30 }, '300': { partner: 150, discard: 45, robber: 45 } };
+  function fmtClock(sec) { sec = Math.max(0, sec); const m = Math.floor(sec / 60), r = sec % 60; return `${m}:${String(r).padStart(2, '0')}`; }
+  function fmtLimit(sec) { return sec >= 60 ? `${sec % 60 ? fmtClock(sec) : sec / 60 + ' min'}` : `${sec} sec`; }
+  function renderSpeedModeLobby() {
+    const r = st.room, host = r.hostId === pid;
+    const cur = r.speedMode || 'off';
+    document.querySelectorAll('#speed-mode [data-speed-mode]').forEach(b => {
+      const v = b.dataset.speedMode;
+      b.classList.toggle('on', v === cur); b.setAttribute('aria-pressed', String(v === cur));
+      b.disabled = !host;
+      b.onclick = host ? () => { if (v !== (st.room.speedMode || 'off')) socket.emit('speedMode', { mode: v }); } : null;
+    });
+    const L = SM_LIMITS[cur];
+    $('sm-sub').textContent = cur === 'off' ? 'Unlimited turns' : `${SM_LABEL[cur]} per turn`;
+    const detail = L ? ` Setup placements: ${SM_LABEL[cur]}. Partner turns (5–6 players): ${fmtLimit(L.partner)}. Discards and the bandit after a 7: ${fmtLimit(L.robber)}.` : '';
+    $('sm-note').textContent = (host ? '' : 'The host picks. ') + (cur === 'off' ? 'No time limit. Pick a time to give each turn a countdown.' : `When time runs out, the game finishes the turn.${detail}`);
+  }
+
+  let clockTimer = null, clockSkew = 0;
+  function turnClock() {
+    const g = G();
+    const c = g && g.clock;
+    if (!g || !c || c.mode === 'off' || !c.active || g.phase === 'over') return null;
+    const left = c.active.endsAt - (Date.now() + clockSkew);
+    return { c, a: c.active, sec: Math.ceil(left / 1000), left };
+  }
+  function renderTurnClock() {
+    const el = $('turn-clock');
+    const t = turnClock();
+    if (!t) { el.classList.add('hidden'); el._html = ''; return; }
+    const g = G();
+    const warn = t.sec <= (t.c.warn || 10);
+    const mine = !!myTurn();
+    const tag = { setup: 'setup', turn: '', partner: 'partner', discard: 'discard', robber: 'bandit' }[t.a.kind] || '';
+    const html = `<span class="tc-ico" aria-hidden="true">⏱️</span><span class="tc-time">${fmtClock(t.sec)}</span>${tag ? `<span class="tc-tag">${tag}</span>` : ''}`;
+    if (el._html !== html) { el.innerHTML = html; el._html = html; }
+    el.classList.remove('hidden');
+    el.classList.toggle('warn', warn);
+    el.classList.toggle('mine-warn', warn && (mine || (t.a.kind === 'discard' && g.waiting && me() && g.waiting.includes(me().seat))));
+    const paused = t.c.paused ? ` · turn clock paused at ${fmtClock(Math.ceil(t.c.paused.remaining / 1000))}` : '';
+    el.title = `Speed Mode ${SM_LABEL[t.c.mode]}${paused}`;
+    el.setAttribute('aria-label', `${fmtClock(t.sec)} left`);
+  }
+
   // ---------- lobby ----------
   function renderLobby() {
     const r = st.room, host = r.hostId === pid;
@@ -465,10 +529,16 @@
     // On a wide screen the buddy picker sits under the QR code so the player list and Start stay on screen.
     // Phones keep the single column; the lobby scrolls if it still does not fit, starting at the room code.
     const wide = window.matchMedia && window.matchMedia('(min-width: 900px) and (min-height: 540px)').matches;
-    const bud = $('buddy'), left = document.querySelector('.lc-left'), right = document.querySelector('.lc-right');
+    const bud = $('buddy'), sm = $('speed-mode'), left = document.querySelector('.lc-left'), right = document.querySelector('.lc-right');
     if (bud && left && right) {
       const want = wide ? left : right;
       if (bud.parentNode !== want) { if (want === left) left.appendChild(bud); else right.insertBefore(bud, right.firstChild); }
+    }
+    // Speed Mode rides under the QR code on a wide screen (right column keeps Start and Leave on screen),
+    // and sits above the host buttons on a phone so nobody has to scroll for it.
+    if (sm && left && right) {
+      if (wide) { if (sm.parentNode !== left) left.appendChild(sm); }
+      else if (sm.nextElementSibling !== $('host-tools')) right.insertBefore(sm, $('host-tools'));
     }
     renderBuddyPicker(r);
     $('btn-bot').disabled = r.seats.length >= MAX_SEATS;
@@ -476,6 +546,7 @@
     const n = r.seats.length;
     const island = n >= 5 ? `Big island for ${n}: 30 tiles, and partner turns so nobody waits long.` : n >= 3 ? `Classic island for ${n}. Add a 5th or 6th seat for the big island.` : '';
     $('lobby-note').textContent = host ? (n < 3 ? 'You need 3 to 6 players. Invite family or add a bot.' : 'Ready when you are. ' + island) : (n >= 3 ? island + ' ' : '') + 'Waiting for the host to start.';
+    renderSpeedModeLobby();
   }
 
   function renderBuddyPicker(r) {
@@ -911,7 +982,9 @@
     }
     el.innerHTML = `<span class="dot" style="background:${g.players[g.current].color}"></span>${t}`;
     el.classList.toggle('mine', !!myTurn());
+    renderTurnClock();
   }
+  setInterval(renderTurnClock, 250);
   // The "what do I do now?" line for beginners. It reads the server's view only.
   function hintText() {
     const g = G(), m = me();

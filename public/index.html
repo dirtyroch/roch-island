@@ -59,6 +59,16 @@
         <button id="btn-bot" class="big">+ Add a bot</button>
         <button id="btn-start" class="big primary">Start game</button>
       </div>
+      <section id="speed-mode" class="speed-mode" aria-label="Speed Mode">
+        <div class="sm-head"><b>⏱️ Speed Mode</b><small id="sm-sub">Time limit for each turn</small></div>
+        <div class="seg sm-seg" role="group" aria-label="Speed Mode">
+          <button class="seg-b" data-speed-mode="off" type="button">Off</button>
+          <button class="seg-b" data-speed-mode="60" type="button">60 sec</button>
+          <button class="seg-b" data-speed-mode="120" type="button">2 min</button>
+          <button class="seg-b" data-speed-mode="300" type="button">5 min</button>
+        </div>
+        <small id="sm-note" class="sm-note"></small>
+      </section>
       <p id="lobby-note" class="note"></p>
       <button id="btn-rules2" class="big howto-cta">📖 How to play (2 min)</button>
       <button id="btn-leave" class="link">Leave room</button>
@@ -73,7 +83,7 @@
     <section id="side-log" class="side-log" aria-label="Activity"><h3>What just happened</h3><ul id="side-log-list" class="side-log-list"></ul></section>
     </aside>
     <main class="col col-main">
-    <div class="status-row"><div id="status" class="status"></div><button id="btn-snd" class="icon-btn snd-ui" aria-label="Sound settings">🔊</button><button id="btn-help" class="icon-btn" aria-label="How to play">❓</button></div>
+    <div class="status-row"><div id="status" class="status"></div><div id="turn-clock" class="turn-clock hidden" role="timer" aria-live="off"></div><button id="btn-snd" class="icon-btn snd-ui" aria-label="Sound settings">🔊</button><button id="btn-help" class="icon-btn" aria-label="How to play">❓</button></div>
     <div id="board-wrap" class="board-wrap">
       <svg id="board-fx" class="board-fx" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
