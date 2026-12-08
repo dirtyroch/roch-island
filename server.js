@@ -36,6 +36,8 @@ function createGameServer(opts = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use('/audio', express.static(path.join(__dirname, 'public', 'audio'), { maxAge: '7d' }));
+  app.use('/emoji', express.static(path.join(__dirname, 'public', 'emoji'), { maxAge: '7d' }));
+  app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '7d' }));
   app.get('/seat-colors.js', (_req, res) => res.type('application/javascript').send(browserScript()));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
   app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true, rooms: rooms.size }));

@@ -22,7 +22,7 @@
   // ---------- buddy (avatar) ----------
   // Same idea as Rochasaurus Rex: an emoji buddy and a color, remembered on this device, no account.
   // The color is the player's seat color, so the buddy, the card, and the log all match.
-  const AVATARS = ['🦖', '🦕', '🐊', '🐢', '🦎', '🐉', '🐲', '🥚', '🌋', '🦴', '🌵', '🤠', '🐸', '🦊', '🐼', '🐙', '🦄', '🐧'];
+  const AVATARS = ['🦕', '🐊', '🐢', '🦎', '🐉', '🥚', '🌋', '🦴', '🌵', '🤠', '🐸', '🦊', '🐼', '🐙', '🦄', '🐧'];
   const pal = window.SEAT_PALETTE;
   const SEAT_COLORS = pal.SEATS.map(s => [s.hex, s.name]);
   const onColorText = pal.onColorText;

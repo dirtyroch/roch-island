@@ -15,11 +15,11 @@ async function boot(opts = {}) {
   return { srv, url: `http://localhost:${srv.server.address().port}` };
 }
 
-test('avatar list matches Rochasaurus Rex (18 emoji) and bots have defaults', () => {
-  assert.equal(AV.AVATARS.length, 18);
-  assert.equal(new Set(AV.AVATARS).size, 18);
+test('avatar list matches Rochasaurus Rex (minus 🦖 and 🐲, 16 emoji) and bots have defaults', () => {
+  assert.equal(AV.AVATARS.length, 16);
+  assert.equal(new Set(AV.AVATARS).size, 16);
   assert.ok(AV.BOT_AVATARS.every(e => AV.AVATARS.includes(e)));
-  assert.equal(AV.isAvatar('🦖'), true);
+  assert.equal(AV.isAvatar('🦕'), true); assert.equal(AV.isAvatar('🦖'), false);
   assert.equal(AV.isAvatar('💩'), false);
   assert.equal(AV.isAvatar('<script>'), false);
   assert.equal(AV.isAvatar(5), false);
@@ -31,10 +31,10 @@ test('lobby: buddy and color are honored, validated, synced, locked after start,
     const a = phone(url, 'buddy-aaa-111', 'Mike'), b = phone(url, 'buddy-bbb-222', 'Karinna');
     await until(() => a.s.connected && b.s.connected);
     // saved choice rides along with create; a color that is free is honored
-    a.s.emit('create', { playerId: a.pid, name: 'Mike', avatar: '🦖', color: COLORS[2] });
+    a.s.emit('create', { playerId: a.pid, name: 'Mike', avatar: '🦕', color: COLORS[2] });
     await until(() => a.last);
     const code = a.last.room.code;
-    assert.equal(a.last.room.seats[0].avatar, '🦖');
+    assert.equal(a.last.room.seats[0].avatar, '🦕');
     assert.equal(a.last.room.seats[0].color, COLORS[2]);
     // bad data from a client is ignored: random valid buddy, next free color
     b.s.emit('join', { code, playerId: b.pid, name: 'Karinna', avatar: 'not-an-emoji', color: COLORS[2] });
@@ -62,11 +62,11 @@ test('lobby: buddy and color are honored, validated, synced, locked after start,
     await until(() => a.last.room.seats.length === 3);
     const bot = a.last.room.seats[2];
     assert.ok(AV.BOT_AVATARS.includes(bot.avatar));
-    assert.ok(bot.avatar !== '🦖' && bot.avatar !== '🐙');
+    assert.ok(bot.avatar !== '🦕' && bot.avatar !== '🐙');
     // buddies reach the game state and cannot change after start
     a.s.emit('start');
     await until(() => a.last.game);
-    assert.deepEqual(a.last.game.players.map(p => p.avatar), ['🦖', '🐙', bot.avatar]);
+    assert.deepEqual(a.last.game.players.map(p => p.avatar), ['🦕', '🐙', bot.avatar]);
     b.s.emit('setAvatar', { avatar: '🐧' });
     await new Promise(r => setTimeout(r, 60));
     assert.equal(a.last.room.seats[1].avatar, '🐙');
@@ -101,12 +101,12 @@ test('engine log carries dice for rolls and +N resources for gains', () => {
 test('engine: a roll of 7 logs a seven line, and the view exposes each player buddy', () => {
   const s = mainGame(3);
   s.step = 'roll';
-  s.players.forEach((p, i) => { p.avatar = ['🦖', '🐙', '🦊'][i]; });
+  s.players.forEach((p, i) => { p.avatar = ['🦕', '🐙', '🦊'][i]; });
   give(s, 1, { wood: 4, brick: 4 }); // 8 cards: must discard
   E.apply(s, 0, { type: 'roll' }, { dice: [3, 4] });
   assert.ok(s.log.some(l => l.k === 'roll' && l.dice[0] + l.dice[1] === 7));
   assert.ok(s.log.some(l => l.k === 'seven'));
-  assert.deepEqual(E.viewFor(s, 0).players.map(p => p.avatar), ['🦖', '🐙', '🦊']);
+  assert.deepEqual(E.viewFor(s, 0).players.map(p => p.avatar), ['🦕', '🐙', '🦊']);
 });
 
 // ---------- the real UI ----------
@@ -128,29 +128,29 @@ test('UI: picker in the lobby, saved on the device, shown on cards and log with 
       await tap('#btn-create');
       await page.waitForSelector('#lobby:not(.hidden)');
       await page.waitForSelector('#buddy:not(.hidden)');
-      assert.equal(await page.$$eval('#emoji-picker button', b => b.length), 18, tag + ' 18 buddies');
+      assert.equal(await page.$$eval('#emoji-picker button', b => b.length), 16, tag + ' 16 buddies');
       assert.equal(await page.$$eval('#color-picker button', b => b.length), 6, tag + ' 6 colors (Teal and Pink join for 5-6 players)');
-      await tap('#emoji-picker button[data-e="🦖"]');
+      await tap('#emoji-picker button[data-e="🦕"]');
       await tap('#color-picker button[data-c="#2f6fde"]');
-      await page.waitForFunction(() => document.getElementById('avatar-preview').textContent === '🦖' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
-      assert.equal(await page.$eval('#emoji-picker button.sel', b => b.dataset.e), '🦖');
+      await page.waitForFunction(() => document.getElementById('avatar-preview').textContent === '🦕' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
+      assert.equal(await page.$eval('#emoji-picker button.sel', b => b.dataset.e), '🦕');
       // the big preview shuffles
       const before = await page.$eval('#avatar-preview', e => e.textContent + e.style.background);
       let changed = false;
       for (let i = 0; i < 12 && !changed; i++) { await tap('#avatar-preview'); await new Promise(r => setTimeout(r, 120)); changed = (await page.$eval('#avatar-preview', e => e.textContent + e.style.background)) !== before; }
       assert.ok(changed, tag + ' shuffle changes the buddy');
-      await tap('#emoji-picker button[data-e="🦖"]');
+      await tap('#emoji-picker button[data-e="🦕"]');
       await tap('#color-picker button[data-c="#2f6fde"]');
-      await page.waitForFunction(() => document.getElementById('avatar-preview').textContent === '🦖' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
+      await page.waitForFunction(() => document.getElementById('avatar-preview').textContent === '🦕' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
       for (let i = 0; i < 3; i++) { await tap('#btn-bot'); await new Promise(r => setTimeout(r, 60)); }
       await page.waitForFunction(() => document.querySelectorAll('#seat-list .avatar').length === 4);
       // bots took the other three colors, so those are locked in the picker
       assert.equal(await page.$$eval('#color-picker button:disabled', b => b.length), 3, tag + ' taken colors are locked');
-      assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ri.avatar'))), { avatar: '🦖', color: '#2f6fde' }, tag + ' remembered on the device');
+      assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ri.avatar'))), { avatar: '🦕', color: '#2f6fde' }, tag + ' remembered on the device');
       // a fresh page on the same device is offered the same buddy
       const p2 = await ctx.newPage();
       await p2.goto(url);
-      assert.deepEqual(JSON.parse(await p2.evaluate(() => localStorage.getItem('ri.avatar'))), { avatar: '🦖', color: '#2f6fde' });
+      assert.deepEqual(JSON.parse(await p2.evaluate(() => localStorage.getItem('ri.avatar'))), { avatar: '🦕', color: '#2f6fde' });
       await p2.close();
       // play to a mid-game state
       const code = await page.$eval('#room-code', e => e.textContent);
@@ -164,7 +164,7 @@ test('UI: picker in the lobby, saved on the device, shown on cards and log with 
       srv.refresh(code);
       await page.waitForFunction(() => document.querySelectorAll('.pchip .avatar').length === 4);
       const chips = await page.evaluate(() => [...document.querySelectorAll('.pchip')].map(c => { const k = window.getComputedStyle(c); return { av: c.querySelector('.avatar').textContent, border: k.getPropertyValue('border-left-width'), borderColor: k.getPropertyValue('border-top-color'), bg: k.getPropertyValue('background-image') }; }));
-      assert.equal(chips[0].av, '🦖');
+      assert.equal(chips[0].av, '🦕');
       assert.ok(parseFloat(chips[0].border) >= 8, tag + ' thick colored edge on the player card ' + JSON.stringify(chips[0]));
       assert.equal(chips[0].borderColor, 'rgb(47, 111, 222)');
       assert.ok(chips[0].bg.includes('rgba(47, 111, 222'), tag + ' player card has a color tint');
