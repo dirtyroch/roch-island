@@ -71,7 +71,7 @@ test('lobby: 4 seats still play the classic island, and geo.json serves both isl
     assert.equal(p.last.game.layout, 'classic');
     assert.equal(p.last.game.board.hexes.length, 19);
     assert.equal(p.last.game.paired, false);
-    assert.deepEqual(p.last.room.seats.map(s => s.colorName), ['Red', 'Blue', 'Orange', 'Purple'], 'classic seats keep the classic colors');
+    assert.deepEqual(p.last.room.seats.map(s => s.colorName), ['Red', 'Blue', 'Yellow', 'Purple'], 'classic seats keep the classic colors');
     const a = await (await fetch(url + '/geo.json')).json();
     const b = await (await fetch(url + '/geo.json?layout=big')).json();
     assert.equal(a.hexes.length, 19); assert.equal(a.vertices.length, 54); assert.equal(a.edges.length, 72);

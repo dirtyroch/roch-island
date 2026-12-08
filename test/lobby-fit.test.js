@@ -86,7 +86,7 @@ test('4-seat desktop lobby still shows the full room code and stays centered', a
         cardTop: card.top, cardBottom: card.bottom, vh: innerHeight, vw: innerWidth };
     });
     const leave = await page.evaluate(() => { const b = document.getElementById('btn-leave').getBoundingClientRect(); return { top: b.top, left: b.left, bottom: b.bottom, right: b.right, width: b.width, height: b.height }; });
-    assert.equal(box.many, false);
+    assert.equal(box.many, true, 'short laptops get the compact lobby so Speed Mode and Bot difficulty fit without scrolling');
     assert.ok(inView(box.code, box.vw, box.vh), '4-seat room code: ' + JSON.stringify(box.code));
     assert.ok(inView(box.start, box.vw, box.vh), '4-seat Start: ' + JSON.stringify(box.start));
     assert.ok(inView(leave, box.vw, box.vh), '4-seat Leave room: ' + JSON.stringify(leave));
