@@ -8,6 +8,8 @@ const E = require('./lib/engine');
 const { decideLevel, normLevel } = require('./lib/bot');
 const pace = require('./lib/pace');
 const SM = require('./lib/speedmode');
+const CHAT = require('./lib/chat');
+const TIPS = require('./lib/tips');
 const AV = require('./lib/avatars');
 
 // The first four are the classic seats. Teal and Pink join for 5-6 player games.
@@ -69,7 +71,7 @@ function createGameServer(opts = {}) {
   function freeColor(room) { return COLORS.findIndex(c => !room.seats.some(s => s.color === c)); }
 
   function newRoom(host) {
-    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0, speedMode: 'off', botLevel: 'hard', clock: null };
+    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0, speedMode: 'off', botLevel: 'hard', clock: null, chat: [], chatN: 0, limiter: CHAT.makeLimiter() };
     rooms.set(room.code, room);
     return room;
   }
@@ -173,7 +175,9 @@ function createGameServer(opts = {}) {
       const sock = io.sockets.sockets.get(sid);
       if (!sock) { room.sockets.delete(sid); continue; }
       const seat = seatOf(room, pid);
-      sock.emit('state', { you: pid, room: rv, game: room.game ? Object.assign(E.viewFor(room.game, seat >= 0 ? seat : null), { clock: cv }) : null });
+      let tips = [];
+      if (room.game && seat >= 0 && room.game.phase !== 'over') { try { tips = TIPS.tipsFor(room.game, seat); } catch (e) { tips = []; } }
+      sock.emit('state', { you: pid, room: rv, game: room.game ? Object.assign(E.viewFor(room.game, seat >= 0 ? seat : null), { clock: cv, tips }) : null });
     }
     scheduleBots(room);
   }
@@ -225,6 +229,7 @@ function createGameServer(opts = {}) {
       r.sockets.set(socket.id, id);
       socket.join(r.code);
       const s = r.seats[seatOf(r, id)];
+      socket.emit('chatHistory', { lines: (r.chat || []).slice(-CHAT.HISTORY), reactions: CHAT.REACTIONS, max: CHAT.MAX_LEN });
       if (s) { s.connected = true; if (!s.bot && s.auto && s.autoBecause === 'away') { s.auto = false; s.autoBecause = null; } }
     }
     function detach() {
@@ -349,6 +354,17 @@ function createGameServer(opts = {}) {
       if (m === room.speedMode) return;
       room.speedMode = m;
       broadcast(room);
+    });
+    // Room chat: seated humans only, kid-safe text, rate limited. Reactions are a short fixed list.
+    socket.on('chat', (d = {}) => {
+      if (!room) return;
+      const seat = seatOf(room, pid);
+      if (seat < 0) return;
+      if (!room.limiter.allow(pid)) return socket.emit('chatSlow', { ms: CHAT.RATE.windowMs });
+      const line = CHAT.makeLine(room, seat, d);
+      if (!line) return;
+      CHAT.remember(room, line);
+      io.to(room.code).emit('chat', line);
     });
     socket.on('rematch', () => {
       if (!hostOnly() || !room.game || room.game.phase !== 'over') return;
