@@ -41,7 +41,7 @@ const which = new Set((process.argv[2] || 'lobby,board,chat,pause,clock').split(
   try {
     if (which.has('lobby')) for (const [w, h, ph] of [[1366, 768, false], [390, 844, true]]) {
       const o = await open(w, h, ph, 3, { speed: '60', level: 'extreme' });
-      if (ph) await o.page.evaluate(() => { document.getElementById('lobby').scrollTop = 0; });
+      await o.page.evaluate(() => { document.getElementById('lobby').scrollTop = 0; });
       await o.page.screenshot({ path: `${OUT}/v3-lobby-${w}x${h}.png` });
       if (ph) { await o.page.evaluate(() => document.getElementById('bot-level').scrollIntoView({ block: 'center' })); await o.page.screenshot({ path: `${OUT}/v3-lobby-${w}x${h}-b.png` }); }
       await o.ctx.close();
@@ -74,6 +74,34 @@ const which = new Set((process.argv[2] || 'lobby,board,chat,pause,clock').split(
       await o.page.screenshot({ path: `${OUT}/v3-chat-${w}x${h}.png` });
       await o.tap('#sb-tab-tips'); await wait(300);
       await o.page.screenshot({ path: `${OUT}/v3-tips-${w}x${h}.png` });
+      await o.ctx.close();
+    }
+    if (which.has('pause')) for (const [w, h, ph] of [[1366, 768, false], [390, 844, true]]) {
+      const o = await open(w, h, ph, 3);
+      await start(o);
+      const room = roomOf();
+      playTo(room, g => g.phase === 'main' && g.turnNo >= 10 && g.current === 0);
+      srv.refresh(room.code); await wait(500);
+      if (ph) await o.tap('#btn-menu'); else await o.page.keyboard.press('Escape');
+      await wait(500);
+      await o.page.screenshot({ path: `${OUT}/v3-pause-menu-${w}x${h}.png` });
+      await o.tap('#mn-audio'); await wait(300);
+      await o.page.screenshot({ path: `${OUT}/v3-pause-audio-${w}x${h}.png` });
+      await o.tap('#mn-back'); await wait(200);
+      await o.tap('#sw-pause'); await wait(500);
+      await o.tap('#mn-resume'); await wait(300);
+      await o.page.screenshot({ path: `${OUT}/v3-paused-banner-${w}x${h}.png` });
+      await o.ctx.close();
+    }
+    if (which.has('clock')) for (const [w, h, ph] of [[1366, 768, false], [390, 844, true]]) {
+      const o = await open(w, h, ph, 3, { speed: '60' });
+      await start(o);
+      const room = roomOf();
+      playTo(room, g => g.phase === 'main' && g.turnNo >= 10 && g.current === 0);
+      srv.refresh(room.code); await wait(600);
+      if (room.clock && room.clock.active) { room.clock.active.endsAt = Date.now() + 8000; room.clock.active.idle = false; clearTimeout(room.clock.timer); room.clock.timer = null; room.clock.timerFor = 'held'; }
+      srv.refresh(room.code); await wait(500);
+      await o.page.screenshot({ path: `${OUT}/v3-countdown-${w}x${h}.png` });
       await o.ctx.close();
     }
   } finally { await browser.close(); srv.close(); }

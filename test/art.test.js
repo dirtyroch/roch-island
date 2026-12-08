@@ -120,7 +120,7 @@ test('houses are plain fills; every road keeps a center line and each color has 
     patterns.add(pats.join('|').replace(/stroke="[^"]*"/g, ''));
     if (seat.road === 'dashed') assert.match(pats[0], /stroke-dasharray="10 8"/);
     if (seat.road === 'dotted') assert.match(pats[0], /stroke-dasharray="3.5 7"/);
-    if (seat.road === 'dashdot') assert.match(pats[0], /stroke-dasharray="9 4.5 0.1 4.5"/);
+    if (seat.road === 'dashdot') assert.match(pats[0], /stroke-dasharray="13 5 0.1 5"/);
     if (seat.road === 'double') assert.equal(pats.length, 2, 'double line has two strokes');
     if (seat.road === 'zigzag') assert.match(pats[0], /<polyline|points=/);
     if (seat.road === 'solid') assert.ok(pats.length === 1 && !pats[0].includes('dasharray'));

@@ -547,7 +547,8 @@
       Array.from({ length: Math.max(0, (r.seats.length >= 4 ? MAX_SEATS : 4) - r.seats.length) }, () => '<li class="empty">Open seat</li>').join('');
     $('seat-list').querySelectorAll('button.x').forEach(b => { b.onclick = () => socket.emit('removeSeat', { seat: Number(b.dataset.seat) }); });
     $('host-tools').classList.toggle('hidden', !host);
-    $('lobby').classList.toggle('many', r.seats.length >= 5);
+    // short laptops get the compact lobby too, so Speed Mode + Bot difficulty fit without scrolling
+    $('lobby').classList.toggle('many', r.seats.length >= 5 || (window.matchMedia && window.matchMedia('(min-width: 900px) and (min-height: 540px) and (max-height: 860px)').matches));
     // On a wide screen the buddy picker sits under the QR code so the player list and Start stay on screen.
     // Phones keep the single column; the lobby scrolls if it still does not fit, starting at the room code.
     const wide = window.matchMedia && window.matchMedia('(min-width: 900px) and (min-height: 540px)').matches;

@@ -16,6 +16,12 @@ Full base-game rules, enforced on the server:
 - Longest Road (5+, holder keeps ties, broken by opponent settlements, nobody holds it after a cut that leaves a tie) and Largest Army (3+, must beat the holder).
 - First to 10 points on their own turn wins. Hidden Victory Point cards count.
 
+## Speed Mode, bot difficulty, chat and tips, pause menu
+- **Speed Mode** (host, lobby): Off (no limit), 60 sec, 2 min or 5 min per turn. The server owns the clock; when time runs out it rolls if needed and ends the turn. Bots are never slowed down.
+- **Bot difficulty** (host, lobby): **Easy** (weaker spots and trades, random bandit, never targets the leader), **Hard** (the original bots, the default) and **Extreme** (`lib/bot-extreme.js`: tries each legal move, plays out the turn, scores the result; counts cards from the public log; trades smart, won't help the leader, robs and blocks the leader). Head-to-head sims (`node scripts/diff-sim.js 300 4 extreme,hard,hard,hard`): 1 Easy vs 3 Hard wins 8% (fair 25%), 1 Extreme vs 3 Hard wins 42%; with 6 seats 1 Easy vs 5 Hard wins 6% (fair 16.7%) and 1 Extreme vs 5 Hard wins 31%.
+- **Chat | Tips box**: bottom right under Costs on a computer, and the 💬 button in the top bar on a phone (opens a sheet that leaves the board in view). Chat is relayed by the server only to players in the same room: max 120 characters, kid-safe filter (bad words, links, phone numbers and emails are masked), 4 messages per 8 seconds per player, 8 quick emoji reactions, an unread badge. Tips (`lib/tips.js`) are built from a copy of the game with everyone else's hand, development cards and the deck stripped out, so they cannot leak hidden information. A new tip shows at each turn change, with prev/next arrows and a counter. Turn them off in Game settings ("Show strategy tips").
+- **Menu** (☰ button, or Esc on a computer): Audio (master, sound effects and music volume, mute, saved on the device), Game settings, How to play, and **End game** (host, with a confirmation; everyone sees the final scores) or **Leave game** (a bot takes your seat; you can take it back by rejoining). The host also gets **Pause for everyone**: the Speed Mode clock and the bots freeze until the host resumes, and everyone sees a banner. Opening the menu never pauses anyone else's game.
+
 ## 5 or 6 players
 
 Picked automatically when the host starts with 5 or 6 seats (any mix of people and bots). It follows the official CATAN 5–6 Player Extension rules (2025 edition):

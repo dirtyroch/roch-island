@@ -34,7 +34,7 @@
     const nx = -dy / L, ny = dx / L;
     if (style === 'dashed') return ln(x1, y1, x2, y2, 3.2, '10 8');
     if (style === 'dotted') return ln(x1, y1, x2, y2, 3.4, '3.5 7');
-    if (style === 'dashdot') return ln(x1, y1, x2, y2, 3, '9 4.5 0.1 4.5');
+    if (style === 'dashdot') return ln(x1, y1, x2, y2, 3, '13 5 0.1 5');
     if (style === 'double') {
       const o = 2.3;
       return ln(x1 + nx * o, y1 + ny * o, x2 + nx * o, y2 + ny * o, 1.7) + ln(x1 - nx * o, y1 - ny * o, x2 - nx * o, y2 - ny * o, 1.7);
