@@ -1393,7 +1393,8 @@
             '<button class="big mn-item" id="open-howto">📖 How to play</button>' +
             (host ? sw('sw-pause', paused, '⏸ Pause for everyone', 'Stops the turn clock and the bots until you resume') : '') +
             (host ? '<button class="big mn-item danger" id="mn-end">🏁 End game</button>' : '<button class="big mn-item danger" id="mn-leave">🚪 Leave game</button>') +
-            '<button class="big primary" id="mn-resume">▶ Back to the game</button>';
+            '<button class="big primary" id="mn-resume">▶ Back to the game</button>' +
+            '<p class="note credits">Emoji art: <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a> by Twitter and contributors, CC-BY 4.0. Letters: Inter, SIL OFL.</p>';
         }
         break;
       }

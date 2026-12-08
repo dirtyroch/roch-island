@@ -107,7 +107,7 @@
         const chips = [[8, 'wood', 'wood'], [5, 'wheat', 'wheat'], [10, 'ore', 'ore']];
         chips.forEach(([n, r], i) => {
           const x = 14 + i * 108;
-          o += pill(x, 238, 100, 48, '#fff') + tx(x + 26, 268, n, 20, 900, n === 8 ? C.red : C.ink) + tx(x + 47, 268, '→', 18, 800) + A.icon(r, x + 76, 262, 34);
+          o += pill(x, 238, 100, 48, '#fff') + tx(x + 26, 268, n, 20, 900, n === 8 ? C.red : C.ink) + `<path d="M${x + 39} 262h16m-6-6 6 6-6 6" fill="none" stroke="${C.ink}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` + A.icon(r, x + 76, 262, 34);
         });
         return o + tx(170, 22, 'Your settlement touches 3 tiles', 15) + tx(224, 226, '', 1);
       })()),
@@ -159,7 +159,7 @@
         ${tile(262, 74, 56, 'wheat', 8)}
         ${at(262, 62, 0.75, A.bandit(0, 0))}
         ${pill(204, 150, 132, 44, '#fff')}${tx(270, 170, 'no cards from', 13.5, 700)}${tx(270, 186, 'this tile now', 13.5, 700)}
-        ${[0, 1, 2].map(i => `<rect x="${24 + i * 8}" y="${142 + i * -3}" width="34" height="46" rx="5" fill="#fff" stroke="#2b2118" stroke-width="3"/>`).join('')}${tx(112, 176, '8+ → half', 16, 800, C.warn)}`),
+        ${[0, 1, 2].map(i => `<rect x="${24 + i * 8}" y="${142 + i * -3}" width="34" height="46" rx="5" fill="#fff" stroke="#2b2118" stroke-width="3"/>`).join('')}${tx(112, 176, '8+ = half', 16, 800, C.warn)}`),
       text: ['When someone rolls a <b>7</b>, nobody collects. Instead:', '<b>1.</b> Anyone with <b>more than 7 cards</b> gives back half.<br><b>2.</b> The roller moves the bandit to any other tile. That tile makes nothing until the bandit leaves.<br><b>3.</b> The roller steals 1 random card from a player next to that tile.'],
     },
     {

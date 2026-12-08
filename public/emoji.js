@@ -19,7 +19,7 @@
   const svg = (body, extra) => '<svg class="emo emo-ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"' + (extra || '') + '>' + body + '</svg>';
   const stroke = (d) => svg('<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>');
   const PIPS = { 1: [[12, 12]], 2: [[7.5, 7.5], [16.5, 16.5]], 3: [[7.5, 7.5], [12, 12], [16.5, 16.5]], 4: [[7.5, 7.5], [16.5, 7.5], [7.5, 16.5], [16.5, 16.5]], 5: [[7.5, 7.5], [16.5, 7.5], [12, 12], [7.5, 16.5], [16.5, 16.5]], 6: [[8, 6.5], [16, 6.5], [8, 12], [16, 12], [8, 17.5], [16, 17.5]] };
-  const die = (n) => svg('<rect x="2.5" y="2.5" width="19" height="19" rx="4.5" fill="#fff" stroke="currentColor" stroke-width="1.6"/>' + PIPS[n].map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.9" fill="currentColor"/>').join(''));
+  const die = (n) => svg('<rect x="2.5" y="2.5" width="19" height="19" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/>' + PIPS[n].map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.9" fill="currentColor"/>').join(''));
   const ICONS = {
     '\u2190': stroke('M20 12H5M11 5.5 4.5 12 11 18.5'),
     '\u2192': stroke('M4 12h15M13 5.5 19.5 12 13 18.5'),
