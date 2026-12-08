@@ -201,16 +201,29 @@ test('player: missing files, failed fetches, bad decodes and blocked audio never
 test('player: settings default to sfx on, waves off, music on at a gentle volume, and persist', () => {
   const st = mem();
   const a = RochAudio.create({ AudioContext: fakeCtx().Ctx, fetch: okFetch, storage: st, files: [] });
-  assert.deepEqual({ ...a.settings }, { sfx: true, music: false, vol: 0.7, bgm: true, bgmVol: 0.32 });
+  assert.deepEqual({ ...a.settings }, { sfx: true, music: false, vol: 0.7, bgm: true, bgmVol: 0.32, masterVol: 1, mute: false });
   a.setSfx(false); a.setMusic(true); a.setVolume(0.35); a.setBgm(false); a.setBgmVol(0.4);
   assert.equal(st.m.get('ri.sfx'), '0'); assert.equal(st.m.get('ri.music'), '1'); assert.equal(st.m.get('ri.vol'), '0.35');
   assert.equal(st.m.get('ri.bgm'), '0'); assert.equal(st.m.get('ri.bgmVol'), '0.4');
   const b = RochAudio.create({ AudioContext: fakeCtx().Ctx, fetch: okFetch, storage: st, files: [] });
-  assert.deepEqual({ ...b.settings }, { sfx: false, music: true, vol: 0.35, bgm: false, bgmVol: 0.4 });
+  assert.deepEqual({ ...b.settings }, { sfx: false, music: true, vol: 0.35, bgm: false, bgmVol: 0.4, masterVol: 1, mute: false });
   b.setVolume(9); assert.equal(b.settings.vol, 1);
   b.setVolume(-3); assert.equal(b.settings.vol, 0);
   b.setBgmVol(9); assert.equal(b.settings.bgmVol, 1);
   b.setBgmVol(-3); assert.equal(b.settings.bgmVol, 0);
+});
+
+test('player: pause-menu master volume and mute persist, clamp, and drive the final output gain', () => {
+  const st = mem();
+  const f = fakeCtx();
+  const a = RochAudio.create({ AudioContext: f.Ctx, fetch: okFetch, storage: st, files: [] });
+  a.setMasterVol(0.4); a.setMute(true);
+  assert.equal(st.m.get('ri.master'), '0.4'); assert.equal(st.m.get('ri.mute'), '1');
+  assert.equal(a.muted, true);
+  const b = RochAudio.create({ AudioContext: f.Ctx, fetch: okFetch, storage: st, files: [] });
+  assert.equal(b.settings.masterVol, 0.4); assert.equal(b.settings.mute, true);
+  b.setMute(false); assert.equal(b.muted, false);
+  b.setMasterVol(7); assert.equal(b.settings.masterVol, 1);
 });
 
 test('server serves every audio file with HTTP 200, and a missing one is a plain 404 (game still loads)', async () => {

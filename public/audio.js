@@ -26,10 +26,12 @@
       vol: clamp01(num('vol', 0.7)),
       bgm: num('bgm', 1) === 1,
       bgmVol: clamp01(num('bgmVol', 0.32)),
+      masterVol: clamp01(num('master', 1)), // pause menu: Master volume + Mute (everything), saved on this device
+      mute: num('mute', 0) === 1,
     };
     const save = (k, v) => { try { storage.setItem('ri.' + k, String(v)); } catch (e) { /* private mode */ } };
 
-    let ctx = null, master = null, musicGain = null, musicSrc = null, bgmGain = null;
+    let ctx = null, out = null, master = null, musicGain = null, musicSrc = null, bgmGain = null;
     const buffers = new Map();
     const failed = new Set();
     let loading = null, unlocked = false, bgmGen = 0, bgmCurrent = null, bgmUpcoming = null, scene = 'lobby';
@@ -39,9 +41,10 @@
       if (ctx || !AC) return ctx;
       try {
         ctx = new AC();
-        master = ctx.createGain(); master.gain.value = settings.vol; master.connect(ctx.destination);
+        out = ctx.createGain(); out.gain.value = settings.mute ? 0 : settings.masterVol; out.connect(ctx.destination);
+        master = ctx.createGain(); master.gain.value = settings.vol; master.connect(out);
         musicGain = ctx.createGain(); musicGain.gain.value = 0.55; musicGain.connect(master);
-        bgmGain = ctx.createGain(); bgmGain.gain.value = settings.bgmVol; bgmGain.connect(ctx.destination);
+        bgmGain = ctx.createGain(); bgmGain.gain.value = settings.bgmVol; bgmGain.connect(out);
       } catch (e) { ctx = null; }
       return ctx;
     }
@@ -264,6 +267,9 @@
     function setMusic(on) { settings.music = !!on; save('music', on ? 1 : 0); if (on) { unlock(); startMusic(); } else stopMusic(); onChange(); }
     function setBgm(on) { settings.bgm = !!on; save('bgm', on ? 1 : 0); if (on) { unlock(); startBgm(); } else stopBgm(); onChange(); }
     function setVolume(v) { settings.vol = clamp01(v); save('vol', settings.vol); if (master) master.gain.value = settings.vol; onChange(); }
+    function applyOut() { if (out && out.gain) out.gain.value = settings.mute ? 0 : settings.masterVol; }
+    function setMasterVol(v) { settings.masterVol = clamp01(v); save('master', settings.masterVol); applyOut(); onChange(); }
+    function setMute(on) { settings.mute = !!on; save('mute', on ? 1 : 0); applyOut(); onChange(); }
     function setBgmVol(v) {
       settings.bgmVol = clamp01(v);
       save('bgmVol', settings.bgmVol);
@@ -279,12 +285,12 @@
 
     return {
       settings, stats, unlock, preload, play, playPlan,
-      setSfx, setMusic, setBgm, setVolume, setBgmVol, setScene, suspend, resume,
+      setSfx, setMusic, setBgm, setVolume, setBgmVol, setMasterVol, setMute, setScene, suspend, resume,
       has: (n) => buffers.has(n), missing: () => [...failed], loaded: () => buffers.size,
       nowPlaying: () => (bgmCurrent && bgmCurrent.name) || null,
       get scene() { return scene; },
       get supported() { return !!AC; },
-      get muted() { return !settings.sfx && !settings.music && !settings.bgm; },
+      get muted() { return settings.mute || !settings.sfx && !settings.music && !settings.bgm; },
     };
   }
   return { create };

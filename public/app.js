@@ -62,13 +62,14 @@
   function paintSound() {
     const icon = audio.settings.sfx ? (audio.settings.vol < 0.01 ? '🔈' : '🔊') : '🔇';
     document.querySelectorAll('.snd-ui').forEach(b => { b.textContent = icon; b.classList.toggle('off', !audio.settings.sfx); });
-    if (st.sheet === 'settings' && !st.noRefresh) { $('sheet')._html = null; refreshSheet(); }
+    if ((st.sheet === 'settings' || st.sheet === 'menu') && !st.noRefresh) { $('sheet')._html = null; refreshSheet(); }
   }
   // iOS/Safari only start audio from a real tap, so the first touch unlocks it
   ['pointerdown', 'touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, () => audio.unlock(), { capture: true, passive: true }));
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.disabled && b.id !== 'snd-fab' && !b.classList.contains('snd-ui')) audio.play('tap', 0.8); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) audio.suspend(); else audio.resume(); });
-  document.querySelectorAll('.snd-ui').forEach(b => { b.onclick = () => openSheet('settings'); });
+  document.querySelectorAll('.snd-ui').forEach(b => { b.onclick = () => openSheet(G() ? 'menu' : 'settings'); });
+  $('btn-menu').onclick = () => { if (st.sheet === 'menu') closeSheet(); else openSheet('menu', { page: 'main' }); };
 
   // ---------- keyboard (desktop): Esc closes (trade modal dismisses to a chip, it does not decline), Enter accepts an open offer, Space/Enter rolls or ends your turn, arrows flip How to play ----------
   document.addEventListener('keydown', (e) => {
@@ -81,6 +82,7 @@
       else if (isTradeModalOpen()) dismissTradeModal();
       else if (st.sheet && st.sheet !== 'discard') closeSheet();
       else if (!$('confirm').classList.contains('hidden')) $('confirm-no').click();
+      else if (G() && !$('game').classList.contains('hidden') && !(window.RochSide && side.state.open)) openSheet('menu', { page: 'main' }); // Esc opens the pause menu on PC
       return;
     }
     if (howtoOpen) {
@@ -161,7 +163,7 @@
   socket.on('disconnect', () => toast('Reconnecting…'));
   socket.on('state', (d) => {
     if (d.game && d.game.clock && d.game.clock.now) clockSkew = d.game.clock.now - Date.now(); // phones' clocks can be off
-    const prevSpeed = st.room && st.room.speed;
+    const prevSpeed = st.room && st.room.speed, prevPaused = !!(st.room && st.room.paused);
     st.room = d.room; const prev = st.game; st.game = d.game;
     st.announced = false;
     try {
@@ -177,7 +179,7 @@
       const sv = store.get('speed');
       if (sv && d.room.hostId === pid && ['slow', 'normal', 'fast'].includes(sv) && sv !== d.room.speed) socket.emit('speed', { speed: sv });
     }
-    if (st.sheet === 'settings' && d.room && prevSpeed !== d.room.speed) { $('sheet')._html = null; refreshSheet(); }
+    if ((st.sheet === 'settings' || st.sheet === 'menu') && d.room && (prevSpeed !== d.room.speed || prevPaused !== !!d.room.paused)) { $('sheet')._html = null; refreshSheet(); }
     side.onState(d, prev);
     if (!d.game) { renderLobby(); show('lobby'); return; }
     if (!prev || prev.turnNo !== d.game.turnNo || prev.step !== d.game.step) { st.mode = null; st.sel = null; }
@@ -513,7 +515,7 @@
     const g = G();
     const c = g && g.clock;
     if (!g || !c || c.mode === 'off' || !c.active || g.phase === 'over') return null;
-    const left = c.active.endsAt - (Date.now() + clockSkew);
+    const left = c.frozen && typeof c.frozenLeft === 'number' ? c.frozenLeft : c.active.endsAt - (Date.now() + clockSkew);
     return { c, a: c.active, sec: Math.ceil(left / 1000), left };
   }
   function renderTurnClock() {
@@ -956,7 +958,7 @@
     if (!st.sel) hideConfirm();
     // flash rolled tiles
     if (g.dice && (!prev || prev.turnNo !== g.turnNo || !prev.dice)) { st.flash = true; setTimeout(() => { st.flash = false; if (G()) renderBoard(); }, 2800); }
-    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice(); renderHint(); renderSideLog(); paintCosts(); renderDeckBadge();
+    renderPlayers(); renderStatus(); renderBoard(); renderHand(); renderActions(); renderTradeBanner(); renderDice(); renderHint(); renderSideLog(); paintCosts(); renderDeckBadge(); renderPauseBanner();
     // new log lines -> toast the latest one
     const last = g.log[g.log.length - 1];
     if (last && last.t !== st.lastLog) { if (st.lastLog !== -1 && !st.announced) toast(stealText(g) || last.text); st.lastLog = last.t; }
@@ -965,7 +967,17 @@
     if (need && st.sheet !== 'discard') openSheet('discard', { need });
     else if (!need && st.sheet === 'discard') closeSheet();
     if (g.phase === 'over' && st.sheet !== 'over') openSheet('over');
-    if (st.sheet && st.sheet !== 'over' && st.sheet !== 'discard' && st.sheet !== 'rules' && st.sheet !== 'log' && st.sheet !== 'settings') refreshSheet();
+    if (st.sheet && st.sheet !== 'over' && st.sheet !== 'discard' && st.sheet !== 'rules' && st.sheet !== 'log' && st.sheet !== 'settings' && st.sheet !== 'menu') refreshSheet();
+  }
+  // Host paused the game for everyone: a banner on every screen; only the host gets the Resume button.
+  function renderPauseBanner() {
+    const el = $('pause-banner'), p = st.room && st.room.paused, host = st.room && st.room.hostId === pid;
+    if (!el) return;
+    const g = G();
+    if (!p || !g || g.phase === 'over') { el.classList.add('hidden'); el._html = ''; return; }
+    const html = `<span class="pb-ico">⏸</span><span class="pb-txt"><b>Game paused</b><small>${esc(p.by)} paused it for everyone. ${host ? 'Tap Resume when you’re ready.' : 'The host will resume soon.'}</small></span>` + (host ? '<button id="pb-resume" class="primary">▶ Resume</button>' : '');
+    if (el._html !== html) { el.innerHTML = html; el._html = html; const b = $('pb-resume'); if (b) b.onclick = () => socket.emit('pauseGame', { on: false }); }
+    el.classList.remove('hidden');
   }
   function stealText(g) {
     const s = g.lastSteal, last = g.log[g.log.length - 1];
@@ -989,7 +1001,7 @@
   function renderStatus() {
     const g = G(), el = $('status');
     let t;
-    if (g.phase === 'over') t = `🏆 ${pname(g.winner)} wins!`;
+    if (g.phase === 'over') t = g.endedEarly ? '🏁 The host ended the game.' : `🏆 ${pname(g.winner)} wins!`;
     else if (myTurn()) {
       t = ({
         setupSettlement: 'Your turn: tap a glowing corner to place a settlement.',
@@ -1124,7 +1136,11 @@
     on('a-build', () => openSheet('build'));
     on('a-trade', () => openSheet('trade', { tab: 'bank' }));
     on('a-dev', () => openSheet('dev'));
-    on('a-end', () => { if (G().trade) act({ type: 'cancelTrade' }); act({ type: 'endTurn' }); });
+    on('a-end', () => {
+      const b = $('a-end');
+      if (store.get('confirmEnd') === '1' && b && !b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '👆 Tap again to end turn'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = '✅ End turn'; } }, 3000); return; }
+      if (G().trade) act({ type: 'cancelTrade' }); act({ type: 'endTurn' });
+    });
     on('a-cancel', () => { st.mode = null; st.sel = null; hideConfirm(); renderGame(); });
     on('a-endrb', () => act({ type: 'endRoadBuilding' }));
     on('a-log', () => openSheet('log'));
@@ -1306,6 +1322,19 @@
       };
     });
   }
+  const sw = (id, on, label, sub) => `<div class="snd-row"><div>${label}<small>${sub}</small></div><button class="switch${on ? ' on' : ''}" id="${id}" role="switch" aria-checked="${on}" aria-label="${label.replace(/<[^>]*>/g, '')}"></button></div>`;
+  const slider = (id, label, v) => `<div class="snd-row" style="display:block"><div>${label}</div><input type="range" id="${id}" min="0" max="100" value="${Math.round(v * 100)}" aria-label="${label}"></div>`;
+  function audioRows() {
+    return (audio.supported ? '' : '<p class="note">This browser can’t play game sounds. Everything else works.</p>') +
+      sw('sw-mute', audio.settings.mute, 'Mute everything', 'Silences all sound until you turn it off') +
+      slider('master', 'Master volume', audio.settings.masterVol) +
+      sw('sw-sfx', audio.settings.sfx, 'Sound effects', 'Dice, building, trades') +
+      slider('vol', 'Sound effects volume', audio.settings.vol) +
+      sw('sw-bgm', audio.settings.bgm, 'Music', 'Medieval folk in the background') +
+      slider('bgm-vol', 'Music volume', audio.settings.bgmVol) +
+      sw('sw-music', audio.settings.music, 'Island waves', 'Soft ocean in the background') +
+      '<button class="big" id="snd-test">▶ Test the dice</button>';
+  }
   function refreshSheet() {
     const el = $('sheet'), g = G(), d = st.draft, m = me();
     let h = '';
@@ -1325,20 +1354,46 @@
 <p class="note">Pinch or use + / − to zoom the board. Drag to move it.</p>`;
         break;
       case 'settings': {
-        const sw = (id, on, label, sub) => `<div class="snd-row"><div>${label}<small>${sub}</small></div><button class="switch${on ? ' on' : ''}" id="${id}" role="switch" aria-checked="${on}" aria-label="${label}"></button></div>`;
-        h = `${close}<h3>Sound &amp; help</h3>` +
-          (audio.supported ? '' : '<p class="note">This browser can’t play game sounds. Everything else works.</p>') +
-          sw('sw-sfx', audio.settings.sfx, 'Sound effects', 'Dice, building, trades') +
-          `<div class="snd-row" style="display:block"><div>Volume</div><input type="range" id="vol" min="0" max="100" value="${Math.round(audio.settings.vol * 100)}" aria-label="Volume"></div>` +
-          sw('sw-bgm', audio.settings.bgm, 'Music', 'Medieval folk in the background') +
-          `<div class="snd-row" style="display:block"><div>Music volume</div><input type="range" id="bgm-vol" min="0" max="100" value="${Math.round(audio.settings.bgmVol * 100)}" aria-label="Music volume"></div>` +
-          sw('sw-music', audio.settings.music, 'Island waves', 'Soft ocean in the background') +
-          speedRow() +
-          '<button class="big" id="snd-test">▶ Test the dice</button>' +
+        h = `${close}<h3>Sound &amp; help</h3>` + audioRows() + speedRow() +
           sw('sw-tipbox', store.get('tipbox') !== '0', 'Strategy tips', 'The Tips tab in the chat box') +
           sw('sw-tips', store.get('tips') !== '0', 'Tips for beginners', 'A hint line that says what to do next') +
           '<button class="big howto-cta" id="open-howto">📖 How to play</button>' +
           '<p class="note">On iPhone, sounds follow the ring/silent switch. Turn Silent mode off to hear them.</p>';
+        break;
+      }
+      case 'menu': {
+        const host = st.room && st.room.hostId === pid, page = d.page || 'main', paused = !!(st.room && st.room.paused);
+        const back = '<button class="mn-back" id="mn-back" aria-label="Back to menu">← Menu</button>';
+        if (page === 'audio') {
+          h = `${close}${back}<h3>🔊 Audio settings</h3>` + audioRows();
+        } else if (page === 'game') {
+          const sm = g && g.clock ? g.clock.label : 'Off', bl = (st.room && st.room.botLevel) || 'hard';
+          h = `${close}${back}<h3>⚙️ Game settings</h3>` +
+            sw('sw-tipbox', store.get('tipbox') !== '0', 'Show strategy tips', 'The Tips tab in the chat box') +
+            sw('sw-tips', store.get('tips') !== '0', 'Tips for beginners', 'A hint line that says what to do next') +
+            sw('sw-confirm', store.get('confirmEnd') === '1', 'Confirm before ending my turn', 'Tap End turn twice so you never end by accident') +
+            speedRow() +
+            `<div class="snd-row"><div>Speed Mode<small>Set by the host in the lobby</small></div><b>${esc(sm)}</b></div>` +
+            `<div class="snd-row"><div>Bot difficulty<small>Set by the host in the lobby</small></div><b>${esc(bl[0].toUpperCase() + bl.slice(1))}</b></div>` +
+            `<p class="note rp-note">🛣️ <b>Colorblind-friendly roads:</b> every color has its own line down the middle of its roads: ${pal.SEATS.map(x => `<span class="rp-chip" style="background:${x.hex};color:${onColorText(x.hex)}">${esc(x.name)} ${esc(({ solid: 'solid', double: 'double', dashed: 'dashed', dashdot: 'dash-dot', zigzag: 'zigzag', dotted: 'dotted' })[x.road])}</span>`).join(' ')}. Houses and cities stay plain.</p>`;
+        } else if (page === 'end') {
+          const ranked = g.players.slice().sort((a, b) => b.vp - a.vp);
+          h = `${close}${back}<h3>🏁 End the game for everyone?</h3><p class="note">Everyone sees the final scores and the game stops. This can’t be undone.</p>` +
+            `<ol class="final">${ranked.map(p => `<li style="--pc:${p.color}"><b>${esc(p.name)}</b> ${p.vp} pts</li>`).join('')}</ol>` +
+            '<button class="big primary" id="mn-end-yes">End game for everyone</button><button class="big" id="mn-end-no">Keep playing</button>';
+        } else if (page === 'leave') {
+          h = `${close}${back}<h3>🚪 Leave the game?</h3><p class="note">A bot takes over your seat and plays for you. You can come back with the same link or room code and take it back.</p>` +
+            '<button class="big primary" id="mn-leave-yes">Leave game</button><button class="big" id="mn-leave-no">Stay in the game</button>';
+        } else {
+          h = `${close}<h3>${paused ? '⏸ Game paused' : '☰ Menu'}</h3>` +
+            (paused ? `<p class="note">${esc(st.room.paused.by)} paused the game for everyone.</p>` : '<p class="note">The game keeps going while this menu is open.</p>') +
+            '<button class="big mn-item" id="mn-audio">🔊 Audio settings</button>' +
+            '<button class="big mn-item" id="mn-game">⚙️ Game settings</button>' +
+            '<button class="big mn-item" id="open-howto">📖 How to play</button>' +
+            (host ? sw('sw-pause', paused, '⏸ Pause for everyone', 'Stops the turn clock and the bots until you resume') : '') +
+            (host ? '<button class="big mn-item danger" id="mn-end">🏁 End game</button>' : '<button class="big mn-item danger" id="mn-leave">🚪 Leave game</button>') +
+            '<button class="big primary" id="mn-resume">▶ Back to the game</button>';
+        }
         break;
       }
       case 'log':
@@ -1411,7 +1466,7 @@
       }
       case 'over': {
         const ranked = g.players.slice().sort((a, b) => b.vp - a.vp);
-        h = `${close}<h3>🏆 ${pname(g.winner)} wins!</h3><ol class="final">${ranked.map(p => `<li style="--pc:${p.color}"><b>${esc(p.name)}</b> ${p.vp} pts</li>`).join('')}</ol>` +
+        h = `${close}<h3>${g.endedEarly ? '🏁 Game ended' : `🏆 ${pname(g.winner)} wins!`}</h3>${g.endedEarly ? `<p class="note">The host ended the game. ${esc(pname(g.winner))} was ahead. Final scores:</p>` : ''}<ol class="final">${ranked.map(p => `<li style="--pc:${p.color}"><b>${esc(p.name)}</b> ${p.vp} pts</li>`).join('')}</ol>` +
           (st.room.hostId === pid ? '<button class="big primary" id="ov-again">Play again (new island)</button>' : '<p class="note">The host can start a rematch.</p>') +
           '<button class="big" id="ov-home">Back to start</button>';
         break;
@@ -1421,6 +1476,19 @@
     const on = (id, fn) => { const b = el.querySelector('#' + id); if (b) b.onclick = fn; };
     on('sx', closeSheet);
     wireSteppers(el);
+    on('sw-mute', () => audio.setMute(!audio.settings.mute));
+    on('sw-confirm', () => { store.set('confirmEnd', store.get('confirmEnd') === '1' ? '0' : '1'); $('sheet')._html = null; refreshSheet(); });
+    on('sw-pause', () => socket.emit('pauseGame', { on: !(st.room && st.room.paused) }));
+    on('mn-audio', () => { d.page = 'audio'; refreshSheet(); });
+    on('mn-game', () => { d.page = 'game'; refreshSheet(); });
+    on('mn-end', () => { d.page = 'end'; refreshSheet(); });
+    on('mn-leave', () => { d.page = 'leave'; refreshSheet(); });
+    on('mn-back', () => { d.page = 'main'; refreshSheet(); });
+    on('mn-end-no', () => { d.page = 'main'; refreshSheet(); });
+    on('mn-leave-no', () => { d.page = 'main'; refreshSheet(); });
+    on('mn-resume', closeSheet);
+    on('mn-end-yes', () => { socket.emit('endGame'); closeSheet(); });
+    on('mn-leave-yes', () => { closeSheet(); evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; st.game = null; history.replaceState(null, '', '/'); show('home'); });
     on('sw-sfx', () => { audio.setSfx(!audio.settings.sfx); if (audio.settings.sfx) audio.play('tap'); });
     on('sw-tipbox', () => { store.set('tipbox', store.get('tipbox') === '0' ? '1' : '0'); side.refresh(); $('sheet')._html = null; refreshSheet(); });
     on('sw-bgm', () => audio.setBgm(!audio.settings.bgm));
@@ -1429,6 +1497,11 @@
     on('sw-tips', () => { store.set('tips', store.get('tips') === '0' ? '1' : '0'); refreshSheet(); if (G()) renderHint(); });
     on('snd-test', () => { audio.unlock(); audio.play('dice1'); });
     on('open-howto', () => openHowto());
+    const mv = el.querySelector('#master');
+    if (mv) {
+      mv.oninput = () => { st.noRefresh = true; audio.setMasterVol(mv.value / 100); };
+      mv.onchange = () => { st.noRefresh = false; audio.play('dice2'); };
+    }
     const vol = el.querySelector('#vol');
     if (vol) {
       vol.oninput = () => { st.noRefresh = true; audio.setVolume(vol.value / 100); };

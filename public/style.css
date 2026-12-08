@@ -570,3 +570,16 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
   .col-right .actions { gap: 6px; } .col-right .actions button { min-height: 44px; font-size: 1rem; } .col-right .actions button.big { font-size: 1.15rem; }
   .col-right .hint { min-height: 44px; padding: 6px 10px; font-size: .92rem; }
 }
+
+/* ---------- pause menu ---------- */
+#game .status-row #btn-snd, #game .status-row #btn-help { display: none; }
+.mn-item { display: block; width: 100%; margin: 8px 0; text-align: left; }
+.mn-item.danger { color: #b3261e; }
+.mn-back { min-height: 40px; margin: 0 0 6px; padding: 0 12px; background: #fff; }
+.rp-note { line-height: 1.9; }
+.rp-chip { display: inline-block; padding: 0 8px; border-radius: 8px; font-weight: 800; font-size: .85rem; border: 2px solid #1b1b1b; line-height: 1.5; }
+.pause-banner { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 6px 6px; padding: 8px 12px; background: #fff3cd; border: 3px solid #f5b83c; border-radius: 14px; color: var(--ink); }
+.pause-banner.hidden { display: none; }
+.pb-ico { font-size: 1.6rem; } .pb-txt { flex: 1; display: flex; flex-direction: column; line-height: 1.25; } .pb-txt small { opacity: .8; }
+.pause-banner button { min-height: 44px; flex: none; }
+@media (min-width: 900px) and (min-height: 540px) { .pause-banner { margin: 0 0 6px; } }

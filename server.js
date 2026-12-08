@@ -97,7 +97,7 @@ function createGameServer(opts = {}) {
 
   function roomView(room) {
     return {
-      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed, speedMode: SM.normMode(room.speedMode), botLevel: normLevel(room.botLevel),
+      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed, speedMode: SM.normMode(room.speedMode), botLevel: normLevel(room.botLevel), paused: room.pause ? { by: room.pause.by, at: room.pause.at } : null,
       seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, avatar: s.avatar, bot: s.bot, auto: s.auto, connected: s.connected })),
     };
   }
@@ -157,12 +157,14 @@ function createGameServer(opts = {}) {
   }
 
   function syncClock(room) {
+    if (room.pause && room.game) { if (room.clock && room.clock.timer) { clearTimeout(room.clock.timer); room.clock.timer = null; room.clock.timerFor = null; } return; } // frozen
     if (!room.game) { if (room.clock && room.clock.timer) clearTimeout(room.clock.timer); room.clock = null; return; }
     SM.sync(room, Date.now(), botOnClock(room), clockScale);
     armClock(room);
   }
   function clockView(room) {
-    const v = SM.view(room, Date.now());
+    const v = SM.view(room, room.pause ? room.pause.at : Date.now());
+    if (room.pause) { v.frozen = true; v.now = Date.now(); if (v.active) v.frozenLeft = Math.max(0, v.active.endsAt - room.pause.at); } // clients show this fixed time left
     return v;
   }
 
@@ -184,7 +186,7 @@ function createGameServer(opts = {}) {
 
   // Bots (and seats a host handed to a bot) act one step at a time with a short delay.
   function scheduleBots(room) {
-    if (room.timer || !room.game || room.game.phase === 'over') return;
+    if (room.timer || !room.game || room.game.phase === 'over' || room.pause) return;
     const g = room.game;
     // what happened since the last look decides how long to wait (even when no bot is up yet)
     const fresh = (g.events || []).filter(e => e.n > room.paceN);
@@ -218,6 +220,7 @@ function createGameServer(opts = {}) {
     room.paceN = 0;
     if (room.clock && room.clock.timer) clearTimeout(room.clock.timer);
     room.clock = null; // a rematch starts fresh clocks; the chosen Speed Mode carries over
+    room.pause = null;
     room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, avatar: s.avatar, bot: s.bot })), seed);
   }
 
@@ -320,6 +323,7 @@ function createGameServer(opts = {}) {
       if (!room || !room.game) return;
       const seat = seatOf(room, pid);
       if (seat < 0) return;
+      if (room.pause) return oops('The host paused the game.');
       try { E.apply(room.game, seat, a); } catch (e) {
         if (e instanceof E.RuleError) return oops(e.message);
         console.error('act error', e); return oops('Something went wrong with that move.');
@@ -366,6 +370,33 @@ function createGameServer(opts = {}) {
       CHAT.remember(room, line);
       io.to(room.code).emit('chat', line);
     });
+    // Host: freeze or resume the game for everyone (Speed Mode clock and bots stop; chat keeps working).
+    socket.on('pauseGame', (d = {}) => {
+      if (!hostOnly() || !room.game || room.game.phase === 'over') return;
+      const want = !!d.on;
+      if (want === !!room.pause) return;
+      const now = Date.now();
+      if (want) {
+        const s = room.seats[seatOf(room, pid)];
+        if (room.timer) { clearTimeout(room.timer); room.timer = null; }
+        room.pause = { by: s ? s.name : 'The host', at: now };
+      } else {
+        const gap = now - room.pause.at;
+        const c = room.clock;
+        if (c) { if (c.active) c.active.endsAt += gap; if (c.outer && c.outer !== c.active && !c.outer.paused) c.outer.endsAt += gap; c.timerFor = null; }
+        room.pause = null;
+      }
+      broadcast(room);
+    });
+    // Host: end the game for everybody. The final scores show for all players.
+    socket.on('endGame', () => {
+      if (!hostOnly() || !room.game || room.game.phase === 'over') return;
+      const s = room.seats[seatOf(room, pid)];
+      room.pause = null;
+      if (room.timer) { clearTimeout(room.timer); room.timer = null; }
+      E.endEarly(room.game, s ? s.name : 'The host');
+      broadcast(room);
+    });
     socket.on('rematch', () => {
       if (!hostOnly() || !room.game || room.game.phase !== 'over') return;
       if (room.timer) { clearTimeout(room.timer); room.timer = null; }
@@ -377,6 +408,10 @@ function createGameServer(opts = {}) {
       if (!r.game) {
         const i = seatOf(r, pid);
         if (i >= 0 && r.seats[i].id !== r.hostId) r.seats.splice(i, 1);
+      } else if (r.game.phase !== 'over') {
+        // leaving a game in progress: a bot takes the seat right away (they get it back if they rejoin)
+        const sx = r.seats[seatOf(r, pid)];
+        if (sx && !sx.bot && sx.id !== r.hostId) { sx.auto = true; sx.autoBecause = 'away'; }
       }
       socket.leave(r.code);
       detach();
