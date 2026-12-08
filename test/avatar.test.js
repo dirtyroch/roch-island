@@ -121,6 +121,7 @@ test('UI: picker in the lobby, saved on the device, shown on cards and log with 
       const ctx = await browser.createBrowserContext();
       const page = await ctx.newPage();
       page.on('pageerror', e => problems.push(`${tag}: ${e.message}`));
+      await page.evaluateOnNewDocument(() => { window.emTxt = (e) => e.textContent + [...e.querySelectorAll('img.emo')].map(i => i.alt).join(''); }); // emoji are bundled pictures; their alt is the character
       await page.setViewport({ width: w, height: h, isMobile: phoneMode, hasTouch: phoneMode, deviceScaleFactor: 1 });
       const tap = async (sel) => { await page.waitForSelector(sel, { visible: true, timeout: 5000 }); if (phoneMode) await page.tap(sel); else await page.click(sel); };
       await page.goto(url);
@@ -132,16 +133,16 @@ test('UI: picker in the lobby, saved on the device, shown on cards and log with 
       assert.equal(await page.$$eval('#color-picker button', b => b.length), 6, tag + ' 6 colors (Teal and Pink join for 5-6 players)');
       await tap('#emoji-picker button[data-e="🦕"]');
       await tap('#color-picker button[data-c="#2f6fde"]');
-      await page.waitForFunction(() => document.getElementById('avatar-preview').textContent === '🦕' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
+      await page.waitForFunction(() => emTxt(document.getElementById('avatar-preview')) === '🦕' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
       assert.equal(await page.$eval('#emoji-picker button.sel', b => b.dataset.e), '🦕');
       // the big preview shuffles
-      const before = await page.$eval('#avatar-preview', e => e.textContent + e.style.background);
+      const before = await page.$eval('#avatar-preview', e => emTxt(e) + e.style.background);
       let changed = false;
-      for (let i = 0; i < 12 && !changed; i++) { await tap('#avatar-preview'); await new Promise(r => setTimeout(r, 120)); changed = (await page.$eval('#avatar-preview', e => e.textContent + e.style.background)) !== before; }
+      for (let i = 0; i < 12 && !changed; i++) { await tap('#avatar-preview'); await new Promise(r => setTimeout(r, 120)); changed = (await page.$eval('#avatar-preview', e => emTxt(e) + e.style.background)) !== before; }
       assert.ok(changed, tag + ' shuffle changes the buddy');
       await tap('#emoji-picker button[data-e="🦕"]');
       await tap('#color-picker button[data-c="#2f6fde"]');
-      await page.waitForFunction(() => document.getElementById('avatar-preview').textContent === '🦕' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
+      await page.waitForFunction(() => emTxt(document.getElementById('avatar-preview')) === '🦕' && getComputedStyle(document.getElementById('avatar-preview')).backgroundColor === 'rgb(47, 111, 222)');
       for (let i = 0; i < 3; i++) { await tap('#btn-bot'); await new Promise(r => setTimeout(r, 60)); }
       await page.waitForFunction(() => document.querySelectorAll('#seat-list .avatar').length === 4);
       // bots took the other three colors, so those are locked in the picker
@@ -163,7 +164,7 @@ test('UI: picker in the lobby, saved on the device, shown on cards and log with 
       room.seats[0].auto = false;
       srv.refresh(code);
       await page.waitForFunction(() => document.querySelectorAll('.pchip .avatar').length === 4);
-      const chips = await page.evaluate(() => [...document.querySelectorAll('.pchip')].map(c => { const k = window.getComputedStyle(c); return { av: c.querySelector('.avatar').textContent, border: k.getPropertyValue('border-left-width'), borderColor: k.getPropertyValue('border-top-color'), bg: k.getPropertyValue('background-image') }; }));
+      const chips = await page.evaluate(() => [...document.querySelectorAll('.pchip')].map(c => { const k = window.getComputedStyle(c); return { av: emTxt(c.querySelector('.avatar')), border: k.getPropertyValue('border-left-width'), borderColor: k.getPropertyValue('border-top-color'), bg: k.getPropertyValue('background-image') }; }));
       assert.equal(chips[0].av, '🦕');
       assert.ok(parseFloat(chips[0].border) >= 8, tag + ' thick colored edge on the player card ' + JSON.stringify(chips[0]));
       assert.equal(chips[0].borderColor, 'rgb(47, 111, 222)');
