@@ -57,8 +57,8 @@
     {
       title: 'Starting out', color: '#e9f6df',
       art: svg(340, 190, `
-        ${[0, 1, 2, 3].map(i => `${house(48 + i * 82, 62, [C.red, C.blue, '#ff6d00', '#8a4fd8'][i], 1.15)}${tx(48 + i * 82, 100, i + 1, 18, 900)}`).join('')}
-        ${[3, 2, 1, 0].map((c, i) => `${house(48 + i * 82, 148, [C.red, C.blue, '#ff6d00', '#8a4fd8'][c], 1.0)}${tx(48 + i * 82, 182, c + 1, 16, 900)}`).join('')}
+        ${[0, 1, 2, 3].map(i => `${house(48 + i * 82, 62, [C.red, C.blue, '#fff000', '#8a4fd8'][i], 1.15)}${tx(48 + i * 82, 100, i + 1, 18, 900)}`).join('')}
+        ${[3, 2, 1, 0].map((c, i) => `${house(48 + i * 82, 148, [C.red, C.blue, '#fff000', '#8a4fd8'][c], 1.0)}${tx(48 + i * 82, 182, c + 1, 16, 900)}`).join('')}
         ${arrow(300, 62, 322, 62, C.ink, 3)}${arrow(22, 148, 8, 148, C.ink, 3)}`),
       text: ['Before the first roll, everyone places <b>2 settlements and 2 roads</b> for free. Go around once, then back the other way.', 'Your <b>second</b> settlement gives you starting cards: one for each tile it touches. So pick spots next to lots of different resources.'],
     },
@@ -192,7 +192,7 @@
     {
       title: '5 or 6 players', color: '#dff1f7',
       art: svg(340, 250, (() => {
-        const cols = (window.SEAT_PALETTE && window.SEAT_PALETTE.COLORS) || ['#c21828', '#2f6fde', '#ff6d00', '#8a4fd8', '#0fb3a6', '#ff88f0'];
+        const cols = (window.SEAT_PALETTE && window.SEAT_PALETTE.COLORS) || ['#c21828', '#2f6fde', '#fff000', '#8a4fd8', '#0fb3a6', '#ff88f0'];
         const pos = cols.map((c, i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [170 + Math.cos(a) * 92, 128 + Math.sin(a) * 86]; });
         let o = `<circle cx="170" cy="128" r="58" fill="${C.sand}" stroke="#d6bd7c" stroke-width="4"/>` + die(152, 128, 5, 30) + die(188, 128, 2, 30);
         o += arrow(pos[0][0] + 6, pos[0][1] + 30, pos[3][0] + 6, pos[3][1] - 44, C.ink, 4);

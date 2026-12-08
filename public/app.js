@@ -700,7 +700,7 @@
   }
   function roadLine(a, b, color, cls) {
     // Full length to the vertices, round caps so same-color roads read as one continuous path.
-    // Body color is the exact player hex (same as the house). Orange is dashed, pink dotted.
+    // Body color is the exact player hex (same as the house). every color has its own center-line pattern.
     return A.road(a.x * S, a.y * S, b.x * S, b.y * S, color, cls || '');
   }
   function renderSea() {

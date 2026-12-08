@@ -7,7 +7,7 @@ const OUT = '/workspace/roch-island-shots';
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 
 (async () => {
-  const srv = createGameServer({ botDelay: 60000 });
+  const srv = createGameServer({ botDelay: 60000, ...JSON.parse(process.env.SRV_OPTS || '{}') });
   await new Promise(r => srv.listen(0, r));
   const url = `http://localhost:${srv.server.address().port}`;
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-gpu'] });

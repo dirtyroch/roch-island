@@ -92,13 +92,12 @@ test('cartoon waves are one shared 3-crest symbol, unrotated and unmirrored', ()
   assert.ok(reduce.includes('.bob') && reduce.includes('animation: none'), 'reduced motion keeps waves static');
 });
 
-test('houses are plain fills; roads use the same color, with dashed orange and dotted pink', () => {
+test('houses are plain fills; every road keeps a center line and each color has its own pattern', () => {
   const ART = loadArt();
   const pal = require('../lib/colors');
-  assert.equal(ART.roadStyle('#ff6d00'), 'dashed');
-  assert.equal(ART.roadStyle('#ff88f0'), 'dotted');
-  for (const c of ['#c21828', '#2f6fde', '#8a4fd8', '#0fb3a6']) assert.equal(ART.roadStyle(c), 'solid');
+  for (const seat of pal.SEATS) assert.equal(ART.roadStyle(seat.hex), seat.road);
 
+  const patterns = new Set();
   for (const seat of pal.SEATS) {
     const house = ART.settlement(0, 0, seat.hex);
     const city = ART.city(0, 0, seat.hex);
@@ -113,15 +112,20 @@ test('houses are plain fills; roads use the same color, with dashed orange and d
     // no second player-color stroke at a reduced opacity that would shift the hue
     const colorStrokes = [...rd.matchAll(/stroke="(#[0-9a-fA-F]{6})"/g)].map(m => m[1].toLowerCase());
     assert.ok(colorStrokes.includes(seat.hex), seat.name + ' uses owner color');
-    assert.ok(colorStrokes.every(c => c === seat.hex || c === '#1b1b1b' || c === '#fff8e0'), seat.name + ' road only uses owner color, black outline, or cream pattern');
-    if (seat.road === 'dashed') {
-      assert.match(rd, /class="road-pattern"[^>]*stroke-dasharray="10 8"/, 'orange road is dashed');
-    } else if (seat.road === 'dotted') {
-      assert.match(rd, /class="road-pattern"[^>]*stroke-dasharray="3.5 7"/, 'pink road is dotted');
-    } else {
-      assert.ok(!rd.includes('road-pattern') && !rd.includes('#fff8e0'), seat.name + ' road is solid (no cream pattern)');
-    }
+    assert.ok(colorStrokes.every(c => c === seat.hex || c === '#1b1b1b' || c === seat.line), seat.name + ' road only uses owner color, black outline, or its center-line ink');
+    const pats = rd.match(/class="road-pattern"[^>]*>/g) || [];
+    assert.ok(pats.length >= 1, seat.name + ' road has a center line');
+    assert.ok(pats.every(p => p.includes(`stroke="${seat.line}"`)), seat.name + ' center line ink');
+    assert.match(rd, new RegExp(`data-road-style="${seat.road}"`));
+    patterns.add(pats.join('|').replace(/stroke="[^"]*"/g, ''));
+    if (seat.road === 'dashed') assert.match(pats[0], /stroke-dasharray="10 8"/);
+    if (seat.road === 'dotted') assert.match(pats[0], /stroke-dasharray="3.5 7"/);
+    if (seat.road === 'dashdot') assert.match(pats[0], /stroke-dasharray="9 4.5 0.1 4.5"/);
+    if (seat.road === 'double') assert.equal(pats.length, 2, 'double line has two strokes');
+    if (seat.road === 'zigzag') assert.match(pats[0], /<polyline|points=/);
+    if (seat.road === 'solid') assert.ok(pats.length === 1 && !pats[0].includes('dasharray'));
   }
+  assert.equal(patterns.size, 6, 'six visibly different road patterns');
   const ghost = ART.road(0, 0, 40, 0, '#c21828', ' ghost');
   assert.match(ghost, /class="road-body"[^>]*stroke="#c21828"/);
 });

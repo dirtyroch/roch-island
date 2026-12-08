@@ -11,13 +11,44 @@
   const RES_NAME = { wood: 'Wood', brick: 'Brick', sheep: 'Sheep', wheat: 'Wheat', ore: 'Ore', desert: 'Desert' };
   const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
 
-  // Road patterns (not painted on houses): orange dashed, pink dotted, everyone
-  // else solid. The road body is the exact player hex, same fill as the house.
-  const ROAD_STYLE = { '#ff6d00': 'dashed', '#ff88f0': 'dotted' };
+  // Road patterns (not painted on houses): EVERY color keeps a center line on its roads and each color
+  // has its own pattern, so roads can be told apart by pattern alone. The road body is the exact player
+  // hex, same fill as the house. Light bodies (yellow, teal, pink) get a near-black line, dark ones cream.
+  const ROAD_STYLE = { '#c21828': 'solid', '#2f6fde': 'double', '#fff000': 'dashed', '#8a4fd8': 'dashdot', '#0fb3a6': 'zigzag', '#ff88f0': 'dotted' };
+  const ROAD_LINE = { '#fff000': '#1b1b1b', '#0fb3a6': '#1b1b1b', '#ff88f0': '#1b1b1b' };
   function roadStyle(color) {
     const pal = (typeof window !== 'undefined' && window.SEAT_PALETTE && window.SEAT_PALETTE.roadStyle);
     if (pal) return window.SEAT_PALETTE.roadStyle(color);
     return ROAD_STYLE[String(color || '').toLowerCase()] || 'solid';
+  }
+  function roadLine(color) {
+    const pal = (typeof window !== 'undefined' && window.SEAT_PALETTE && window.SEAT_PALETTE.roadLine);
+    if (pal) return window.SEAT_PALETTE.roadLine(color);
+    return ROAD_LINE[String(color || '').toLowerCase()] || '#fff8e0';
+  }
+  // The center line itself. x,y already in board pixels.
+  function roadPattern(style, x1, y1, x2, y2, ink, ghost) {
+    const op = ghost ? 0.4 : 1;
+    const ln = (ax, ay, bx, by, w, dash) => `<line class="road-pattern" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${ink}" stroke-width="${w}" stroke-linecap="${dash ? 'round' : 'butt'}"${dash ? ` stroke-dasharray="${dash}"` : ''} opacity="${op}"/>`;
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L, ny = dx / L;
+    if (style === 'dashed') return ln(x1, y1, x2, y2, 3.2, '10 8');
+    if (style === 'dotted') return ln(x1, y1, x2, y2, 3.4, '3.5 7');
+    if (style === 'dashdot') return ln(x1, y1, x2, y2, 3, '9 4.5 0.1 4.5');
+    if (style === 'double') {
+      const o = 2.3;
+      return ln(x1 + nx * o, y1 + ny * o, x2 + nx * o, y2 + ny * o, 1.7) + ln(x1 - nx * o, y1 - ny * o, x2 - nx * o, y2 - ny * o, 1.7);
+    }
+    if (style === 'zigzag') {
+      const step = 6, n = Math.max(2, Math.round(L / step)), amp = 2.6;
+      const pts = [];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, side = i === 0 || i === n ? 0 : (i % 2 ? 1 : -1);
+        pts.push((x1 + dx * t + nx * amp * side).toFixed(1) + ',' + (y1 + dy * t + ny * amp * side).toFixed(1));
+      }
+      return `<polyline class="road-pattern" points="${pts.join(' ')}" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" opacity="${op}"/>`;
+    }
+    return ln(x1, y1, x2, y2, 2.8); // solid center stripe
   }
   // x,y already in board pixels (caller multiplies by S). Black outline, then a
   // full-opacity body in the player's color so the road matches the house.
@@ -26,13 +57,8 @@
     const style = roadStyle(color);
     const bodyOp = ghost ? 0.7 : 1;
     const outlineOp = ghost ? 0.5 : 1;
-    let pattern = '';
-    if (style === 'dashed') {
-      pattern = `<line class="road-pattern" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="10 8" opacity="${ghost ? .4 : 1}"/>`;
-    } else if (style === 'dotted') {
-      pattern = `<line class="road-pattern" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff8e0" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="3.5 7" opacity="${ghost ? .4 : 1}"/>`;
-    }
-    return `<g class="road${cls || ''}">` +
+    const pattern = roadPattern(style, x1, y1, x2, y2, roadLine(color), ghost);
+    return `<g class="road${cls || ''}" data-road-style="${style}">` +
       `<line class="road-outline" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1b1b1b" stroke-width="16" stroke-linecap="round" opacity="${outlineOp}"/>` +
       `<line class="road-body" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="10" stroke-linecap="round" opacity="${bodyOp}"/>` +
       pattern + `</g>`;
@@ -190,5 +216,5 @@
     return '<g class="wave-art" transform="scale(' + k + ')" pointer-events="none">' +
       d.map(p => '<path d="' + p + '" ' + o + '/>').join('') + '</g>';
   }
-  window.ART = { icon, mark, die, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, road, roadStyle, bandit, logo };
+  window.ART = { icon, mark, die, markGroup, villager, wave, tree, sheep, wheat, bricks, mountain, cactus, S, R3, COLORS, RES_EMOJI, RES_NAME, PIPS, hexPoints, deco, token, settlement, city, road, roadStyle, roadLine, bandit, logo };
 })();
