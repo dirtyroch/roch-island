@@ -503,3 +503,70 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 @media (max-width: 420px) { .turn-clock .tc-tag { display: none; } .turn-clock { padding: 3px 8px; } }
 
 @media (min-width: 900px) and (min-height: 540px) { .lc-left .speed-mode { width: 100%; max-width: 340px; box-sizing: border-box; } }
+
+/* ---------- Chat | Tips box ---------- */
+.sidebox { display: flex; flex-direction: column; min-height: 0; font-size: .95rem; }
+.sidebox.hidden, .side-ui.hidden { display: none; }
+.sb-tabs { display: flex; gap: 6px; align-items: center; }
+.sb-tab { position: relative; flex: 1; min-height: 44px; border-radius: 12px 12px 0 0; background: rgba(255,255,255,.55); box-shadow: none; font-size: .95rem; padding: 0 8px; }
+.sb-tab.on { background: #fff; }
+.sb-tab.hidden { display: none; }
+.sb-x { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
+.sb-badge { display: inline-block; min-width: 20px; height: 20px; line-height: 20px; padding: 0 5px; margin-left: 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: .75rem; font-weight: 800; text-align: center; vertical-align: middle; }
+.sb-badge.hidden { display: none; }
+#btn-side { position: relative; }
+#btn-side .sb-badge { position: absolute; top: -4px; right: -4px; margin: 0; }
+.sb-pane { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; background: #fff; border-radius: 0 0 14px 14px; padding: 8px; gap: 6px; }
+.sb-pane.hidden { display: none; }
+.sb-lines { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1 1 0; min-height: 40px; -webkit-user-select: text; user-select: text; }
+.sb-line { display: flex; gap: 6px; align-items: baseline; padding: 4px 8px; margin: 0 0 3px; border-left: 6px solid var(--pc, #9aa7b0); background: #f4f1e6; border-radius: 6px; line-height: 1.25; font-size: .92rem; word-break: break-word; }
+.sb-line b { flex: none; }
+.sb-line.mine { background: #e7f1fb; }
+.sb-line.react { align-items: center; padding-top: 2px; padding-bottom: 2px; }
+.sb-emoji { font-size: 1.4rem; line-height: 1.1; }
+.sb-empty { padding: 8px; opacity: .65; font-style: italic; }
+.sb-reacts { display: flex; gap: 4px; flex: none; }
+.sb-react { flex: 1; min-height: 36px; min-width: 0; padding: 0; border-radius: 10px; font-size: 1.15rem; background: #f4f1e6; box-shadow: none; }
+.sb-form { display: flex; gap: 6px; flex: none; margin: 0; }
+.sb-form input { flex: 1; min-width: 0; min-height: 40px; border: 2px solid #c9c2ab; border-radius: 12px; padding: 0 10px; font: inherit; font-size: 16px; background: #fff; color: var(--ink); }
+.sb-form button { flex: none; width: 48px; min-height: 40px; padding: 0; background: var(--accent); color: #fff; }
+.sb-note { flex: none; min-height: 0; color: #b3261e; font-weight: 700; }
+.sb-note:empty { display: none; }
+.sb-tip { display: flex; gap: 10px; align-items: flex-start; flex: 1 1 auto; overflow-y: auto; min-height: 0; padding: 2px 4px; }
+.sb-tip-ic { font-size: 1.6rem; flex: none; line-height: 1.1; }
+.sb-tip p { margin: 0; font-weight: 700; line-height: 1.3; font-size: 1.02rem; }
+.sb-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+.sb-nav button { width: 52px; min-height: 44px; font-size: 1.6rem; line-height: 1; padding: 0; background: #f4f1e6; }
+.sb-count { font-weight: 800; opacity: .75; }
+
+/* wide screens: bottom right, under Costs */
+.sidebox.wide { flex: 1 1 150px; min-height: 150px; }
+.sidebox.wide .sb-tab { min-height: 36px; font-size: .9rem; }
+.sidebox.wide .sb-pane { flex: 1 1 0; }
+.sidebox.wide .sb-react { min-height: 32px; font-size: 1.05rem; }
+.sidebox.wide .sb-form input, .sidebox.wide .sb-form button { min-height: 38px; }
+.sidebox.wide .sb-tip p { font-size: 1rem; }
+.col-right > .sidebox { flex: 1 1 150px; }
+
+/* phones: a sheet from the bottom that leaves the board visible above it */
+.sidebox.sheet-mode { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; height: min(44dvh, 360px); background: var(--sand); border-radius: 18px 18px 0 0; padding: 8px 8px calc(8px + var(--safe-b)); box-shadow: 0 -8px 24px rgba(0,0,0,.35); animation: up .2s ease; }
+.sidebox.sheet-mode .sb-pane { background: transparent; padding: 6px 2px 0; }
+.sidebox.sheet-mode .sb-tab { background: rgba(255,255,255,.7); border-radius: 12px; }
+.sidebox.sheet-mode .sb-tab.on { background: #fff; box-shadow: 0 2px 0 rgba(0,0,0,.12); }
+@media (min-width: 700px) and (max-width: 899px) { .sidebox.sheet-mode { left: auto; right: 8px; width: 420px; } }
+@media (max-height: 420px) { .sidebox.sheet-mode { height: 86dvh; } }
+@media (min-width: 900px) and (min-height: 540px) and (max-height: 860px) {
+  /* short laptops: tighter Costs so the Chat | Tips box fits under it */
+  .costs { padding: 8px 12px 6px; }
+  .costs ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+  .costs li { flex-direction: column; align-items: flex-start; gap: 2px; padding: 4px 0; }
+  .costs li:first-child, .costs li:nth-child(2) { border-top: 0; }
+  .costs small { display: none; }
+  .costs .deck-row { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
+}
+@media (min-width: 900px) and (min-height: 540px) and (max-height: 860px) {
+  .col-right { gap: 8px; }
+  .col-right .card { min-height: 60px; } .col-right .card .res-mark { width: 28px; height: 28px; } .col-right .card b { font-size: 1.2rem; }
+  .col-right .actions { gap: 6px; } .col-right .actions button { min-height: 44px; font-size: 1rem; } .col-right .actions button.big { font-size: 1.15rem; }
+  .col-right .hint { min-height: 44px; padding: 6px 10px; font-size: .92rem; }
+}

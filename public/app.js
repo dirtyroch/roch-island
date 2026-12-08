@@ -45,6 +45,7 @@
 
   const st = { room: null, game: null, geo: null, mode: null, sel: null, lastLog: -1, boardKey: '', vb: null, fit: null, lastDice: null, sheet: null, draft: null };
   const socket = io({ transports: ['websocket', 'polling'] });
+  const side = window.RochSide.create({ socket, store });
 
   // ---------- sound ----------
   const audio = window.RochAudio.create({
@@ -177,6 +178,7 @@
       if (sv && d.room.hostId === pid && ['slow', 'normal', 'fast'].includes(sv) && sv !== d.room.speed) socket.emit('speed', { speed: sv });
     }
     if (st.sheet === 'settings' && d.room && prevSpeed !== d.room.speed) { $('sheet')._html = null; refreshSheet(); }
+    side.onState(d, prev);
     if (!d.game) { renderLobby(); show('lobby'); return; }
     if (!prev || prev.turnNo !== d.game.turnNo || prev.step !== d.game.step) { st.mode = null; st.sel = null; }
     show('game');
@@ -1333,6 +1335,7 @@
           sw('sw-music', audio.settings.music, 'Island waves', 'Soft ocean in the background') +
           speedRow() +
           '<button class="big" id="snd-test">▶ Test the dice</button>' +
+          sw('sw-tipbox', store.get('tipbox') !== '0', 'Strategy tips', 'The Tips tab in the chat box') +
           sw('sw-tips', store.get('tips') !== '0', 'Tips for beginners', 'A hint line that says what to do next') +
           '<button class="big howto-cta" id="open-howto">📖 How to play</button>' +
           '<p class="note">On iPhone, sounds follow the ring/silent switch. Turn Silent mode off to hear them.</p>';
@@ -1419,6 +1422,7 @@
     on('sx', closeSheet);
     wireSteppers(el);
     on('sw-sfx', () => { audio.setSfx(!audio.settings.sfx); if (audio.settings.sfx) audio.play('tap'); });
+    on('sw-tipbox', () => { store.set('tipbox', store.get('tipbox') === '0' ? '1' : '0'); side.refresh(); $('sheet')._html = null; refreshSheet(); });
     on('sw-bgm', () => audio.setBgm(!audio.settings.bgm));
     on('sw-music', () => audio.setMusic(!audio.settings.music));
     el.querySelectorAll('[data-speed]').forEach(b => { b.onclick = () => { store.set('speed', b.dataset.speed); socket.emit('speed', { speed: b.dataset.speed }); }; });
