@@ -585,7 +585,7 @@
     const cur = { avatar: mineSeat.avatar, color: mineSeat.color };
     $('avatar-preview').innerHTML = esc(cur.avatar);
     $('avatar-preview').style.background = cur.color;
-    setHTML($('emoji-picker'), AVATARS.map(e => `<button type="button" class="${e === cur.avatar ? 'sel' : ''}" data-e="${e}" aria-label="buddy ${e}" aria-pressed="${e === cur.avatar}">${e}</button>`).join(''));
+    setHTML($('emoji-picker'), AVATARS.map(e => `<button type="button" class="${e === cur.avatar ? 'sel' : ''}" data-e="${e}" aria-label="character ${e}" aria-pressed="${e === cur.avatar}">${e}</button>`).join(''));
     setHTML($('color-picker'), SEAT_COLORS.map(([c, name]) => {
       const owner = r.seats.find(s => s.color === c);
       const taken = owner && owner.id !== pid;
