@@ -1598,7 +1598,7 @@
         break;
       }
       case 'fishres':
-        h = `${close}<h3>🐟 Pick a resource (4 fish)</h3>` + RES.map(r => `<button class="big" data-fres="${r}">${A.RES_EMOJI ? (A.RES_EMOJI[r] || '') : ''} ${r[0].toUpperCase() + r.slice(1)}</button>`).join('');
+        h = `${close}<h3>🐟 Pick a resource (4 fish)</h3>` + RES.map(r => `<button class="big" data-fres="${r}">${r[0].toUpperCase() + r.slice(1)}${g.bank[r] > 0 ? '' : ' (bank is out)'}</button>`).join('');
         break;
       case 'fishsteal':
         h = `${close}<h3>🐟 Steal from who? (3 fish)</h3>` + d.victims.map(v => `<button class="big" data-fvic="${v}" style="border-left:10px solid ${g.players[v].color}">${pname(v)} · ${g.players[v].cards} cards</button>`).join('');
