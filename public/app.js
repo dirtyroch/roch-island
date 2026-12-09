@@ -426,7 +426,7 @@
       const note = left === 0 ? 'Empty' : `${left} left`;
       deck = `<li class="deck-row${left === 0 ? ' empty' : left <= 3 ? ' low' : ''}"><span>🃏 Deck</span><b>${note}</b></li>`;
     }
-    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + (g && g.mode === 'isles' ? row('⛵', 'Boat', COST.ship) : '') + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
+    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + (g && g.mode === 'isles' ? row('⛵', 'Boat', COST.ship) : '') + (g && g.mode === 'fishing' && g.fish && me() ? `<li><span>🐟 Fish</span><b>${g.fish[me().seat]}</b></li>` : '') + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
   }
   function renderDeckBadge() {
     const el = $('dev-deck'), g = G();
@@ -693,6 +693,12 @@
     g.board.hexes.forEach((h, i) => {
       const c = geo.hexes[i], cx = c.x * S, cy = c.y * S;
       const pickable = st.mode === 'robber' && i !== g.robber && i !== g.pirate && !((g.legal && g.legal.robberBlocked) || []).includes(i);
+      if (h.res === 'lake') {
+        out += `<g class="tile lake${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}" data-k="h" data-id="${i}"><polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="#e3cd93" stroke="#f3e2b3" stroke-width="6"/>` +
+          `<ellipse cx="${cx}" cy="${cy}" rx="${S * 0.62}" ry="${S * 0.46}" fill="#4fa3c4" stroke="#2f7f9e" stroke-width="4"/>${fishIcon(cx - 30, cy + 2, 0.9)}` +
+          `<text x="${cx + 18}" y="${cy + 9}" text-anchor="middle" class="lake-nums" font-size="22" font-weight="900" fill="#fff">2 3 11 12</text></g>`;
+        return;
+      }
       if (h.res === 'sea') {
         out += `<g class="tile sea${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}" data-k="h" data-id="${i}"><polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="#5eb0c9" stroke="#8fd0e0" stroke-width="3" opacity=".9"/>` +
           `<path d="M${cx - 30} ${cy + 6} q15 -12 30 0 t30 0" fill="none" stroke="#bfe6f0" stroke-width="5" stroke-linecap="round" opacity=".7"/></g>`;
@@ -707,6 +713,14 @@
       const [a, b] = geo.edges[e].v.map(v => geo.vertices[v]);
       const color = g.players[owner].color;
       out += roadLine(a, b, color, '');
+    }
+    // fishing spots (Fishing Village): a buoy in the sea off a coast edge with its number
+    for (const f of (g.board.fishing || [])) {
+      const a = geo.vertices[f.v[0]], b = geo.vertices[f.v[1]];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(mx, my) || 1;
+      const px = (mx + mx / len * 0.6) * S, py = (my + my / len * 0.6) * S;
+      out += `<g class="fishspot" pointer-events="none"><line x1="${a.x * S}" y1="${a.y * S}" x2="${px}" y2="${py}" stroke="#2f7f9e" stroke-width="4" stroke-dasharray="3 7"/><line x1="${b.x * S}" y1="${b.y * S}" x2="${px}" y2="${py}" stroke="#2f7f9e" stroke-width="4" stroke-dasharray="3 7"/>` +
+        `<circle cx="${px}" cy="${py}" r="34" fill="#e9f6fb" stroke="#2f7f9e" stroke-width="4"/>${fishIcon(px, py - 10, 0.75)}<text x="${px}" y="${py + 24}" text-anchor="middle" font-size="22" font-weight="900" fill="${f.num === 6 || f.num === 8 ? '#c21828' : '#1d2b36'}">${f.num}</text></g>`;
     }
     // boats (Island Hopper)
     for (const [e, owner] of Object.entries(g.ships || {})) out += boatMark(geo, Number(e), g.players[owner].color, '');
@@ -755,6 +769,11 @@
     renderLife();
   }
   // A small boat on a sea edge: hull in the player's color, white sail, outlined so it reads on water.
+  const FISH = [['lake', 2, '🏞️ Bandit to the lake'], ['steal', 3, '🫳 Steal a card'], ['resource', 4, '🎁 Any resource'], ['road', 5, '🛤️ Free road'], ['dev', 7, '🃏 Development card']];
+  function fishOpts(g, L) {
+    const have = (g.fish && me()) ? g.fish[me().seat] : 0, ok = L.fish || [];
+    return `<div class="fish-head">🐟 Fish: <b>${have}</b></div><div class="fish-grid">` + FISH.map(([k, c, label]) => `<button class="buildopt fishopt" data-fish="${k}"${ok.includes(k) ? '' : ' disabled'}><span class="bl">${label}</span><span class="bc">${c} 🐟</span></button>`).join('') + '</div>';
+  }
   function modeName(g) { const m = ((st.room && st.room.modes) || []).find(x => x.id === (g && g.mode)); return m ? m.name : 'Classic'; }
   function mapLabel(g) {
     const lay = (g && g.layout) || 'classic';
@@ -778,6 +797,9 @@
     return `<g class="boat${cls ? ' ' + cls : ''}"><g transform="translate(${mx} ${my}) rotate(${rot})"><line x1="${-S / 2 + 6}" y1="0" x2="${S / 2 - 6}" y2="0" stroke="${color}" stroke-width="10" stroke-dasharray="6 10" stroke-linecap="round" opacity=".85"/></g>` +
       `<g transform="translate(${mx} ${my - 4}) scale(1.6)"><path d="M-24 2 L24 2 L15 15 L-15 15 Z" fill="${color}" stroke="#1d2b36" stroke-width="2.6" stroke-linejoin="round"/>` +
       `<line x1="0" y1="2" x2="0" y2="-24" stroke="#1d2b36" stroke-width="2.6"/><path d="M2 -22 L18 -1 L2 -1 Z" fill="#fff" stroke="#1d2b36" stroke-width="2.2" stroke-linejoin="round"/></g></g>`;
+  }
+  function fishIcon(x, y, k) {
+    return `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-18 0 C-10 -12 10 -12 16 0 C10 12 -10 12 -18 0 Z" fill="#f59e3a" stroke="#1d2b36" stroke-width="3"/><path d="M16 0 L28 -9 L28 9 Z" fill="#f59e3a" stroke="#1d2b36" stroke-width="3" stroke-linejoin="round"/><circle cx="-8" cy="-3" r="2.6" fill="#1d2b36"/></g>`;
   }
   function pirateMark(x, y) {
     return `<g class="pirate" pointer-events="none" transform="translate(${x} ${y - 6})"><ellipse cx="0" cy="34" rx="40" ry="8" fill="#000" opacity=".18"/>` +
@@ -1527,6 +1549,7 @@
           opt('b-road', '🛤️ Road', COST.road, (L.roads || []).length > 0, !has(COST.road) ? 'Need wood + brick' : !(L.roads || []).length ? 'No open spots' : `${m && g.players[m.seat].pieces.roads} left`) +
           (g.mode === 'isles' ? opt('b-ship', '⛵ Boat', COST.ship, (L.ships || []).length > 0, !has(COST.ship) ? 'Need wood + sheep' : !(L.ships || []).length ? 'No open sea edge next to you' : `${m && g.players[m.seat].pieces.ships} left`) +
             opt('b-move', '↪️ Move a boat', {}, Object.keys(L.shipMoves || {}).length > 0, Object.keys(L.shipMoves || {}).length ? 'Free, once a turn' : 'Only the open end of a boat line') : '') +
+          (g.mode === 'fishing' ? fishOpts(g, L) : '') +
           opt('b-set', '🏠 Settlement', COST.settlement, (L.settlements || []).length > 0, !has(COST.settlement) ? 'Need wood, brick, sheep, wheat' : !(L.settlements || []).length ? 'No legal spot yet: extend a road' : '+1 point') +
           opt('b-city', '🏙️ City', COST.city, (L.cities || []).length > 0, !has(COST.city) ? 'Need 2 wheat + 3 ore' : '+1 more point, double production') +
           opt('b-dev', '🃏 Development card', COST.dev, !!L.canBuyDev, devNote, devCls);
@@ -1574,6 +1597,12 @@
           `<button class="big primary" id="dc-go"${total === d.need ? '' : ' disabled'}>Discard</button>`;
         break;
       }
+      case 'fishres':
+        h = `${close}<h3>🐟 Pick a resource (4 fish)</h3>` + RES.map(r => `<button class="big" data-fres="${r}">${A.RES_EMOJI ? (A.RES_EMOJI[r] || '') : ''} ${r[0].toUpperCase() + r.slice(1)}</button>`).join('');
+        break;
+      case 'fishsteal':
+        h = `${close}<h3>🐟 Steal from who? (3 fish)</h3>` + d.victims.map(v => `<button class="big" data-fvic="${v}" style="border-left:10px solid ${g.players[v].color}">${pname(v)} · ${g.players[v].cards} cards</button>`).join('');
+        break;
       case 'victim':
         h = `${close}<h3>Steal from who?</h3>` + d.victims.map(v => `<button class="big" data-vic="${v}" style="border-left:10px solid ${g.players[v].color}">${pname(v)} · ${g.players[v].cards} cards</button>`).join('');
         break;
@@ -1635,6 +1664,14 @@
     }
     on('b-road', () => { closeSheet(); st.mode = 'road'; st.sel = null; renderGame(); });
     on('b-set', () => { closeSheet(); st.mode = 'settlement'; st.sel = null; renderGame(); });
+    el.querySelectorAll('[data-fish]').forEach(b => { b.onclick = () => {
+      const k = b.dataset.fish, g = G();
+      if (k === 'resource') return openSheet('fishres', {});
+      if (k === 'steal') { const vs = g.players.filter(p => p.seat !== me().seat && p.cards > 0).map(p => p.seat); return openSheet('fishsteal', { victims: vs }); }
+      act({ type: 'useFish', use: k }); closeSheet();
+    }; });
+    el.querySelectorAll('[data-fres]').forEach(b => { b.onclick = () => { act({ type: 'useFish', use: 'resource', res: b.dataset.fres }); closeSheet(); }; });
+    el.querySelectorAll('[data-fvic]').forEach(b => { b.onclick = () => { act({ type: 'useFish', use: 'steal', victim: Number(b.dataset.fvic) }); closeSheet(); }; });
     on('b-ship', () => { closeSheet(); st.mode = 'ship'; st.sel = null; renderGame(); });
     on('b-move', () => { closeSheet(); st.mode = 'moveFrom'; st.moveFrom = undefined; st.sel = null; renderGame(); });
     on('b-city', () => { closeSheet(); st.mode = 'city'; st.sel = null; renderGame(); });

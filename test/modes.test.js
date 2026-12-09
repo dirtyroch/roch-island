@@ -161,3 +161,45 @@ test('bots finish games with all house rules on, classic and islands, every leve
     assert.equal(s.phase, 'over');
   }
 });
+
+// ---------- Fishing Village ----------
+test('Fishing Village: lake replaces the desert, 6 numbered fishing spots, fish on rolls', () => {
+  const s = E.newGame(players(4), 21, { mode: 'fishing' });
+  assert.equal(s.layout, 'classic');
+  assert.ok(s.board.hexes.some(h => h.res === 'lake') && !s.board.hexes.some(h => h.res === 'desert'));
+  assert.equal(s.board.hexes[s.robber].res, 'lake');
+  assert.deepEqual(s.board.fishing.map(f => f.num).sort((a, b) => a - b), [4, 5, 6, 8, 9, 10]);
+  setupAll(s);
+  const f = s.board.fishing[0];
+  s.buildings[f.v[0]] = { owner: s.current, type: 'city' };
+  for (const k of Object.keys(s.buildings)) if (Number(k) === f.v[1]) delete s.buildings[k];
+  const before = s.fish[s.current];
+  s.step = 'roll';
+  E.apply(s, s.current, { type: 'roll' }, { dice: [Math.min(6, f.num - 1), f.num - Math.min(6, f.num - 1)] });
+  assert.ok(s.fish[s.current] >= before + 2);
+});
+
+test('Fishing Village: fish buy a resource, a card, a road; too few fish is refused', () => {
+  const s = E.newGame(players(3), 8, { mode: 'fishing' });
+  setupAll(s);
+  const seat = s.current; s.step = 'main';
+  s.fish[seat] = 3;
+  assert.throws(() => E.apply(s, seat, { type: 'useFish', use: 'resource', res: 'ore' }), /fish/);
+  s.fish[seat] = 16;
+  const ore = s.players[seat].hand.ore;
+  E.apply(s, seat, { type: 'useFish', use: 'resource', res: 'ore' });
+  assert.equal(s.players[seat].hand.ore, ore + 1); assert.equal(s.fish[seat], 12);
+  E.apply(s, seat, { type: 'useFish', use: 'dev' });
+  assert.equal(s.players[seat].dev.length, 1); assert.equal(s.fish[seat], 5);
+  E.apply(s, seat, { type: 'useFish', use: 'road' });
+  assert.equal(s.step, 'roadBuilding');
+});
+
+test('bots finish Fishing Village games at 3-6 seats on every level and spend fish', () => {
+  let spent = 0;
+  for (const lv of ['easy', 'hard', 'extreme']) for (const n of lv === 'extreme' ? [4] : [3, 4, 5, 6]) {
+    const s = play(E.newGame(players(n), 300 + n, { mode: 'fishing' }), lv);
+    assert.equal(s.phase, 'over'); spent += s.fishSpent || 0;
+  }
+  assert.ok(spent > 0);
+});
