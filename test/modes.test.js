@@ -218,3 +218,43 @@ test('Fishing Village old boot: holder needs 1 more point; passes only to someon
   E.apply(s, seat, { type: 'passBoot', to: third });
   assert.equal(s.boot, third); assert.equal(E.goalFor(s, seat), 10);
 });
+
+// ---------- River Bridges ----------
+test('River Bridges: a connected inland river; bridges cost 2 brick + 1 wood and pay a coin; 2 coins buy a resource; richest +1', () => {
+  for (const n of [3, 4, 5, 6]) {
+    const s = E.newGame(players(n), 40 + n, { mode: 'rivers' });
+    const geo = G(s), R = s.board.river;
+    assert.ok(R.length >= 5, 'river length');
+    for (let k = 1; k < R.length; k++) assert.ok(geo.edges[R[k]].v.some(v => geo.edges[R[k - 1]].v.includes(v)), 'river is connected');
+  }
+  const s = E.newGame(players(3), 44, { mode: 'rivers' });
+  setupAll(s);
+  const geo = G(s), seat = s.current; s.step = 'main';
+  // make a river edge reachable: give the seat a house on a river vertex
+  const e = s.board.river.find(x => !s.roads[x]);
+  const v = geo.edges[e].v.find(x => !s.buildings[x] || s.buildings[x].owner === seat);
+  s.buildings[v] = { owner: seat, type: 'settlement' };
+  s.players[seat].hand = { wood: 1, brick: 1, sheep: 0, wheat: 0, ore: 0 };
+  assert.ok(!E.legalRoads(s, seat).includes(e), 'no bridge without 2 brick + 1 wood');
+  s.players[seat].hand.brick = 2;
+  assert.ok(E.legalRoads(s, seat).includes(e));
+  const c0 = s.coins[seat];
+  E.apply(s, seat, { type: 'buildRoad', edge: e });
+  assert.equal(s.coins[seat], c0 + 1); assert.equal(s.players[seat].hand.brick, 0);
+  s.coins[seat] = 4;
+  E.apply(s, seat, { type: 'coinTrade', res: 'ore' });
+  assert.equal(s.coins[seat], 2); assert.equal(s.players[seat].hand.ore, 1);
+  const before = E.publicVP(s, seat);
+  s.coins[seat] = 5;
+  assert.equal(E.richest(s), seat); assert.equal(E.publicVP(s, seat), before + 1);
+});
+
+test('bots finish River Bridges games at 3-6 seats on every level and build bridges', () => {
+  let bridges = 0;
+  for (const lv of ['easy', 'hard', 'extreme']) for (const n of lv === 'extreme' ? [4] : [3, 4, 5, 6]) {
+    const s = play(E.newGame(players(n), 500 + n, { mode: 'rivers' }), lv);
+    assert.equal(s.phase, 'over');
+    bridges += s.board.river.filter(e => s.roads[e] !== undefined).length;
+  }
+  assert.ok(bridges > 0);
+});

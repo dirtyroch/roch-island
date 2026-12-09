@@ -246,6 +246,7 @@
         'On a 7, move the bandit on land <b>or</b> the pirate on the sea. Boats can’t be built or moved next to the pirate, and it steals from boat owners.',
         'Your first house on each outer island is worth <b>+2 points</b>. Longest Road counts roads and boats. First to <b>12</b> wins.',
         '<b>Fishing Village</b>: six fishing spots on the coast and a lake in the middle catch fish for nearby houses (1 each, 2 for a city). Spend them from Build: 2 bandit to the lake, 3 steal a card, 4 any resource, 5 free road, 7 development card. Someone may also fish up the <b>old boot</b>: whoever holds it needs 1 more point to win, and can pass it to a player with at least as many points.',
+        '<b>River Bridges</b>: a river crosses the island. A road over it is a <b>bridge</b> (2 brick + 1 wood) and pays 1 gold coin; a house on the riverbank pays 1 coin (a city there 1 more). 2 coins buy any resource, and whoever alone has the most coins (at least 3) gets +1 point.',
         '<b>House rules</b> (any mode, host picks): <b>Harbor Boss</b> gives +2 to whoever has the most harbor points (house on a harbor 1, city 2, at least 3) and the goal goes up by 1. <b>Gentle Bandit</b> keeps the bandit and pirate away from anyone with 2 points or fewer. <b>Quick Start</b> makes your second starting piece a city.'],
     },
     {

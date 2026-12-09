@@ -426,7 +426,7 @@
       const note = left === 0 ? 'Empty' : `${left} left`;
       deck = `<li class="deck-row${left === 0 ? ' empty' : left <= 3 ? ' low' : ''}"><span>🃏 Deck</span><b>${note}</b></li>`;
     }
-    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + (g && g.mode === 'isles' ? row('⛵', 'Boat', COST.ship) : '') + (g && g.mode === 'fishing' && g.fish && me() ? `<li><span>🐟 Fish</span><b>${g.fish[me().seat]}</b></li>` : '') + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
+    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + (g && g.mode === 'isles' ? row('⛵', 'Boat', COST.ship) : '') + (g && g.mode === 'rivers' ? row('🌉', 'Bridge', { brick: 2, wood: 1 }, '+1 coin') : '') + (g && g.mode === 'rivers' && g.coins && me() ? `<li><span>🪙 Coins</span><b>${g.coins[me().seat]}</b></li>` : '') + (g && g.mode === 'fishing' && g.fish && me() ? `<li><span>🐟 Fish</span><b>${g.fish[me().seat]}</b></li>` : '') + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
   }
   function renderDeckBadge() {
     const el = $('dev-deck'), g = G();
@@ -715,6 +715,17 @@
       const color = g.players[owner].color;
       out += roadLine(a, b, color, '');
     }
+    // the river (River Bridges): a wide blue ribbon along its edges, under roads and bridges
+    if (g.board.river) {
+      const path = [];
+      g.board.river.forEach((e, k) => {
+        const [va, vb] = geo.edges[e].v;
+        if (!k) { const nx = g.board.river[1]; const first = nx !== undefined && geo.edges[nx].v.includes(va) ? vb : va; path.push(first, first === va ? vb : va); }
+        else { const last = path[path.length - 1]; path.push(va === last ? vb : va); }
+      });
+      const d = path.map((v, k) => `${k ? 'L' : 'M'}${geo.vertices[v].x * S} ${geo.vertices[v].y * S}`).join(' ');
+      out += `<path d="${d}" fill="none" stroke="#2f7f9e" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#6cc3e0" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#bfe9f5" stroke-width="3" stroke-dasharray="10 16"/>`;
+    }
     // fishing spots (Fishing Village): a buoy in the sea off a coast edge with its number
     for (const f of (g.board.fishing || [])) {
       const a = geo.vertices[f.v[0]], b = geo.vertices[f.v[1]];
@@ -928,7 +939,6 @@
     const lay = WAVE.layoutOf(st.geo);
     if (lay.name === 'classic') {
       const rad = (r || 5.05) * S;
-      const pts = [];
       for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i); pts.push(`${(Math.cos(a) * rad).toFixed(0)},${(Math.sin(a) * rad).toFixed(0)}`); }
       return pts.join(' ');
     }
@@ -1134,7 +1144,7 @@
       const away = !seat.bot && !seat.connected;
       return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="${pcStyle(p.color, 0.22)}">` +
         `<span class="prow">${avatarHTML(p.avatar, p.color, 'xs')}<span class="pname">${esc(p.bot ? p.name.replace(/^Bot /, '') : p.name)}${away ? ' 📵' : ''}${seat.auto && !p.bot ? ' 🤖' : ''}</span></span>` +
-        `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}${g.fish ? ' 🐟' + g.fish[i] : ''}${g.boot === i ? ' 👢' : ''}</span>` +
+        `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}${g.fish ? ' 🐟' + g.fish[i] : ''}${g.coins ? ' 🪙' + g.coins[i] : ''}${g.richest === i ? ' 👑' : ''}${g.boot === i ? ' 👢' : ''}</span>` +
         `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}</span>${gainBadge(i)}</button>`;
     }).join(''))) return;
     $('players').querySelectorAll('.pchip').forEach(b => { b.onclick = () => openSheet('player', { seat: Number(b.dataset.seat) }); });
@@ -1554,6 +1564,7 @@
           (g.mode === 'isles' ? opt('b-ship', '⛵ Boat', COST.ship, (L.ships || []).length > 0, !has(COST.ship) ? 'Need wood + sheep' : !(L.ships || []).length ? 'No open sea edge next to you' : `${m && g.players[m.seat].pieces.ships} left`) +
             opt('b-move', '↪️ Move a boat', {}, Object.keys(L.shipMoves || {}).length > 0, Object.keys(L.shipMoves || {}).length ? 'Free, once a turn' : 'Only the open end of a boat line') : '') +
           (g.mode === 'fishing' ? fishOpts(g, L) : '') +
+          (g.mode === 'rivers' && g.coins && me() ? `<div class="fish-head">🪙 Gold coins: <b>${g.coins[me().seat]}</b> · 2 coins buy any resource${g.richest === me().seat ? ' · 👑 you are the richest (+1)' : ''}</div><div class="fish-grid">` + RES.map(r => `<button class="buildopt" data-coin="${r}"${g.coins[me().seat] >= 2 && g.step === 'main' && g.bank[r] > 0 ? '' : ' disabled'}><span class="bl">${r[0].toUpperCase() + r.slice(1)}</span><span class="bc">2 🪙</span></button>`).join('') + '</div>' : '') +
           opt('b-set', '🏠 Settlement', COST.settlement, (L.settlements || []).length > 0, !has(COST.settlement) ? 'Need wood, brick, sheep, wheat' : !(L.settlements || []).length ? 'No legal spot yet: extend a road' : '+1 point') +
           opt('b-city', '🏙️ City', COST.city, (L.cities || []).length > 0, !has(COST.city) ? 'Need 2 wheat + 3 ore' : '+1 more point, double production') +
           opt('b-dev', '🃏 Development card', COST.dev, !!L.canBuyDev, devNote, devCls);
@@ -1674,6 +1685,7 @@
       if (k === 'steal') { const vs = g.players.filter(p => p.seat !== me().seat && p.cards > 0).map(p => p.seat); return openSheet('fishsteal', { victims: vs }); }
       act({ type: 'useFish', use: k }); closeSheet();
     }; });
+    el.querySelectorAll('[data-coin]').forEach(b => { b.onclick = () => { act({ type: 'coinTrade', res: b.dataset.coin }); closeSheet(); }; });
     el.querySelectorAll('[data-boot]').forEach(b => { b.onclick = () => { act({ type: 'passBoot', to: Number(b.dataset.boot) }); closeSheet(); }; });
     el.querySelectorAll('[data-fres]').forEach(b => { b.onclick = () => { act({ type: 'useFish', use: 'resource', res: b.dataset.fres }); closeSheet(); }; });
     el.querySelectorAll('[data-fvic]').forEach(b => { b.onclick = () => { act({ type: 'useFish', use: 'steal', victim: Number(b.dataset.fvic) }); closeSheet(); }; });
