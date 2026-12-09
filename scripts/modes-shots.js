@@ -64,15 +64,16 @@ const E = require('../lib/engine'); const B = require('../lib/bot');
       }
       await o.ctx.close();
     }
-    for (const [w, h, ph, tag] of [[1366, 768, false, 'pc'], [390, 844, true, 'phone']]) {
-      const o = await open(w, h, ph, 3, 'fishing');
+    for (const [w, h, ph, tag, mode] of [[1366, 768, false, 'pc', 'fishing'], [390, 844, true, 'phone', 'fishing'], [1366, 768, false, 'pc', 'rivers'], [390, 844, true, 'phone', 'rivers']]) {
+      const o = await open(w, h, ph, 3, mode);
       await o.tap('#btn-start'); await o.page.waitForSelector('#game:not(.hidden)'); await wait(600);
       const room = roomOf();
       playTo(room, g => g.phase === 'main' && g.current === 0 && g.step === 'main' && g.turnNo >= 30);
-      room.game.fish[0] = Math.max(room.game.fish[0], 6);
+      if (room.game.fish) room.game.fish[0] = Math.max(room.game.fish[0], 6);
+      if (room.game.coins) room.game.coins[0] = Math.max(room.game.coins[0], 3);
       srv.refresh(room.code); await wait(1500);
-      await o.page.screenshot({ path: `${OUT}/modes-fishing-4p-${tag}.png` });
-      if (!ph) { await o.tap('#a-build'); await wait(500); await o.page.screenshot({ path: `${OUT}/modes-fishing-build-${tag}.png` }); }
+      await o.page.screenshot({ path: `${OUT}/modes-${mode}-4p-${tag}.png` });
+      if (!ph) { await o.tap('#a-build'); await wait(500); await o.page.screenshot({ path: `${OUT}/modes-${mode}-build-${tag}.png` }); }
       await o.ctx.close();
     }
   } finally {
