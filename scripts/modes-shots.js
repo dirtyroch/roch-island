@@ -14,7 +14,7 @@ const E = require('../lib/engine'); const B = require('../lib/bot');
   const url = `http://localhost:${srv.server.address().port}`;
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-gpu'] });
   const errs = [];
-  const open = async (w, h, isPhone, bots) => {
+  const open = async (w, h, isPhone, bots, mode = 'isles') => {
     const ctx = await browser.createBrowserContext(); const page = await ctx.newPage();
     page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await page.setViewport({ width: w, height: h, deviceScaleFactor: 1, isMobile: isPhone, hasTouch: isPhone });
@@ -22,7 +22,7 @@ const E = require('../lib/engine'); const B = require('../lib/bot');
     await page.goto(url); await page.type('#name', 'Mike'); await tap('#btn-create');
     await page.waitForSelector('#lobby:not(.hidden)');
     for (let i = 0; i < bots; i++) { await tap('#btn-bot'); await wait(120); }
-    await tap('#game-mode [data-game-mode="isles"]'); await wait(200);
+    await tap(`#game-mode [data-game-mode="${mode}"]`); await wait(200);
     await tap('#hr-row [data-rule="harborBoss"]'); await wait(200);
     return { ctx, page, tap };
   };
@@ -54,7 +54,7 @@ const E = require('../lib/engine'); const B = require('../lib/bot');
       await o.tap('#btn-start'); await o.page.waitForSelector('#game:not(.hidden)'); await wait(900);
       await o.page.screenshot({ path: `${OUT}/modes-isles-${tag}-setup.png` });
       const room = roomOf();
-      playTo(room, g => g.phase === 'main' && g.current === 0 && g.step === 'main' && g.turnNo >= 50 && Object.keys(g.ships).length >= 3);
+      playTo(room, g => g.phase === 'main' && g.current === 0 && g.step === 'main' && g.turnNo >= 50 && Object.keys(g.ships || {}).length >= 3);
       srv.refresh(room.code); await wait(1500);
       await o.page.screenshot({ path: `${OUT}/modes-isles-${tag}.png` });
       if (tag === '6p-pc') {
@@ -62,6 +62,17 @@ const E = require('../lib/engine'); const B = require('../lib/bot');
         const gs = await o.page.$$eval('#sheet button', bs => { const b = bs.find(x => /Game settings/.test(x.textContent)); if (b) b.click(); return !!b; });
         await wait(500); if (gs) await o.page.screenshot({ path: `${OUT}/modes-pause-settings-1366x768.png` });
       }
+      await o.ctx.close();
+    }
+    for (const [w, h, ph, tag] of [[1366, 768, false, 'pc'], [390, 844, true, 'phone']]) {
+      const o = await open(w, h, ph, 3, 'fishing');
+      await o.tap('#btn-start'); await o.page.waitForSelector('#game:not(.hidden)'); await wait(600);
+      const room = roomOf();
+      playTo(room, g => g.phase === 'main' && g.current === 0 && g.step === 'main' && g.turnNo >= 30);
+      room.game.fish[0] = Math.max(room.game.fish[0], 6);
+      srv.refresh(room.code); await wait(1500);
+      await o.page.screenshot({ path: `${OUT}/modes-fishing-4p-${tag}.png` });
+      if (!ph) { await o.tap('#a-build'); await wait(500); await o.page.screenshot({ path: `${OUT}/modes-fishing-build-${tag}.png` }); }
       await o.ctx.close();
     }
   } finally {
