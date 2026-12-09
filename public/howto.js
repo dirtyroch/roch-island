@@ -232,6 +232,21 @@
       text: ['In the lobby the host can pick <b>Speed Mode</b>: <b>Off</b> (no limit, the usual game), <b>60 sec</b>, <b>2 min</b> or <b>5 min</b> per turn. It locks when the game starts, and a countdown shows at the top of every phone.', 'In the last <b>10 seconds</b> the clock turns <b>yellow</b>. When time runs out the game finishes your turn for you: it rolls if you haven’t, cancels an open trade offer, and ends the turn. Discards and moving the bandit after a 7 get their own shorter clock, and your turn clock pauses meanwhile. Partner turns get half the time. Bots are never slowed down.', 'The host also picks <b>Bot difficulty</b> in the lobby: <b>Easy</b> (beginner-friendly, makes weaker picks), <b>Hard</b> (the usual bots) or <b>Extreme</b> (plans ahead, counts cards and goes after the leader).', 'The <b>Chat | Tips</b> box (bottom right on a computer, the 💬 button on a phone) lets everyone chat with quick emoji reactions, and the <b>Tips</b> tab gives a new strategy tip every turn. The <b>☰ menu</b> (or the Esc key) has audio, game settings, this guide, and <b>End game</b> (host only: it also has <b>Pause for everyone</b>).'],
     },
     {
+      title: 'Game modes: Island Hopper', color: '#dff1f7',
+      art: svg(340, 200, `
+        <rect x="0" y="0" width="340" height="200" rx="16" fill="${C.sea}" opacity=".85"/>
+        ${tile(70, 100, 46, 'wood', 6)}${tile(70 + 40, 100 + 69, 46, 'sheep', 5)}
+        ${tile(270, 70, 46, 'ore', 8)}
+        ${house(118, 62, C.red, 1)}
+        <line x1="150" y1="72" x2="216" y2="52" stroke="${C.red}" stroke-width="6" stroke-dasharray="4 9" stroke-linecap="round"/>
+        <g transform="translate(184,62)"><path d="M-22 2 L22 2 L14 14 L-14 14 Z" fill="${C.red}" stroke="#1d2b36" stroke-width="3"/><line x1="0" y1="2" x2="0" y2="-24" stroke="#1d2b36" stroke-width="3"/><path d="M2 -22 L18 -2 L2 -2 Z" fill="#fff" stroke="#1d2b36" stroke-width="2.5"/></g>
+        ${pill(214, 128, 112, 32, C.gold)}${tx(270, 150, 'New island +2', 14, 900)}`),
+      text: ['The host picks a <b>Game Mode</b> in the lobby. <b>Classic</b> is the usual island. In <b>Island Hopper</b> you start on a home island and sail to small islands across the sea.',
+        'A <b>boat</b> costs <b>1 wood + 1 sheep</b>. Boats go on sea edges and chain like roads. A boat line and a road only join at one of your houses or cities. Once a turn you can move the open end of a boat line.',
+        'On a 7, move the bandit on land <b>or</b> the pirate on the sea. Boats can’t be built or moved next to the pirate, and it steals from boat owners.',
+        'Your first house on each outer island is worth <b>+2 points</b>. Longest Road counts roads and boats. First to <b>12</b> wins.'],
+    },
+    {
       title: 'Adding up to 10', color: '#ffe9b8',
       art: svg(340, 220, `
         ${tx(170, 22, 'One way to reach 10 points', 15, 800)}
