@@ -682,16 +682,6 @@
       out += `<polygon points="${islandOutline()}" fill="#7cc3d6" stroke="#5aa9c0" stroke-width="6" opacity=".55"/>`;
       g.board.hexes.forEach((h, i) => { if (h.res !== 'sea') { const c = geo.hexes[i]; out += `<polygon points="${A.hexPoints(c.x * S, c.y * S, S + 12)}" fill="#ecd9a3" stroke="#d6bd7c" stroke-width="4"/>`; } });
     }
-    // ports
-    for (const p of g.board.ports) {
-      const a = geo.vertices[p.v[0]], b = geo.vertices[p.v[1]];
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(mx, my);
-      const ox = p.out ? p.out[0] : mx / len, oy = p.out ? p.out[1] : my / len;
-      const px = (mx + ox * 0.62) * S, py = (my + oy * 0.62) * S;
-      out += `<line x1="${a.x * S}" y1="${a.y * S}" x2="${px}" y2="${py}" class="pier"/><line x1="${b.x * S}" y1="${b.y * S}" x2="${px}" y2="${py}" class="pier"/>`;
-      out += `<g class="port"><circle cx="${px}" cy="${py}" r="33"/><text x="${px}" y="${py - 8}" text-anchor="middle" class="port-ratio">${p.type === 'any' ? '3:1' : '2:1'}</text>` +
-        A.markGroup(p.type === 'any' ? 'any' : p.type, px, py + 16, 22) + '</g>';
-    }
     // tiles
     const rolled = g.dice ? g.dice[0] + g.dice[1] : 0;
     g.board.hexes.forEach((h, i) => {
@@ -737,6 +727,29 @@
       const px = (mx + mx / len * 0.6) * S, py = (my + my / len * 0.6) * S;
       out += `<g class="fishspot" pointer-events="none"><line x1="${a.x * S}" y1="${a.y * S}" x2="${px}" y2="${py}" stroke="#2f7f9e" stroke-width="4" stroke-dasharray="3 7"/><line x1="${b.x * S}" y1="${b.y * S}" x2="${px}" y2="${py}" stroke="#2f7f9e" stroke-width="4" stroke-dasharray="3 7"/>` +
         `<circle cx="${px}" cy="${py}" r="34" fill="#e9f6fb" stroke="#2f7f9e" stroke-width="4"/>${fishIcon(px, py - 10, 0.75)}<text x="${px}" y="${py + 24}" text-anchor="middle" font-size="22" font-weight="900" fill="${f.num === 6 || f.num === 8 ? '#c21828' : '#1d2b36'}">${f.num}</text></g>`;
+    }
+    // ports (after the tiles and fishing buoys, so nothing covers a harbor badge)
+    for (const p of g.board.ports) {
+      const a = geo.vertices[p.v[0]], b = geo.vertices[p.v[1]];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(mx, my);
+      const ox = p.out ? p.out[0] : mx / len, oy = p.out ? p.out[1] : my / len;
+      let off = 0.62;
+      if (g.mode === 'isles') {
+        // Island Hopper: keep the badge in the water right off the coast (the sand rim), not in the
+        // middle of the sea hex: at most halfway from the coast edge to the sea hex center.
+        let lim = 0.4;
+        for (const hi of (p.edge !== undefined && geo.edges[p.edge] && geo.edges[p.edge].hexes) || []) {
+          const c = geo.hexes[hi]; if (!c) continue;
+          if ((geo.land && geo.land[hi]) || (g.board.hexes[hi] && g.board.hexes[hi].res !== 'sea')) continue;
+          const d = ((c.x - mx) * ox + (c.y - my) * oy) * 0.55;
+          if (d > 0.05) lim = Math.min(lim, d);
+        }
+        off = lim;
+      }
+      const px = (mx + ox * off) * S, py = (my + oy * off) * S;
+      out += `<line x1="${a.x * S}" y1="${a.y * S}" x2="${px}" y2="${py}" class="pier"/><line x1="${b.x * S}" y1="${b.y * S}" x2="${px}" y2="${py}" class="pier"/>`;
+      out += `<g class="port"><circle cx="${px}" cy="${py}" r="33"/><text x="${px}" y="${py - 8}" text-anchor="middle" class="port-ratio">${p.type === 'any' ? '3:1' : '2:1'}</text>` +
+        A.markGroup(p.type === 'any' ? 'any' : p.type, px, py + 16, 22) + '</g>';
     }
     // boats (Island Hopper)
     for (const [e, owner] of Object.entries(g.ships || {})) out += boatMark(geo, Number(e), g.players[owner].color, '');
