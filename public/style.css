@@ -605,3 +605,6 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 .fish-head { margin: 8px 0 4px; font-weight: 800; }
 .fish-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .fishopt .bc { font-weight: 900; }
+#lobby.many .game-mode .seg-b { min-height: 32px; }
+#lobby.many .game-mode .hr-row { margin-top: 4px; }
+#lobby.many .game-mode .sm-seg { margin-top: 4px; }
