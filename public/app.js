@@ -602,7 +602,7 @@
     $('btn-start').disabled = r.seats.length < 3;
     const n = r.seats.length;
     let island = n >= 5 ? `Big island for ${n}: 30 tiles, and partner turns so nobody waits long.` : n >= 3 ? `Classic island for ${n}. Add a 5th or 6th seat for the big island.` : '';
-    if ((r.mode || 'classic') === 'isles' && n >= 3) island = n >= 5 ? `Island Hopper for ${n}: a big sea with 5 outer islands, and partner turns.` : `Island Hopper for ${n}: home island plus 3 outer islands.`;
+    if ((r.mode || 'classic') === 'isles' && n >= 3) island = n >= 5 ? `Island Hopper for ${n}: a big sea with 5 outer islands, and partner turns.` : `Island Hopper for ${n}: home island plus 4 outer islands.`;
     $('lobby-note').textContent = host ? (n < 3 ? 'You need 3 to 6 players. Invite family or add a bot.' : 'Ready when you are. ' + island) : (n >= 3 ? island + ' ' : '') + 'Waiting for the host to start.';
     renderSpeedModeLobby();
     renderBotLevelLobby();
@@ -695,8 +695,9 @@
       const pickable = st.mode === 'robber' && i !== g.robber && i !== g.pirate && !((g.legal && g.legal.robberBlocked) || []).includes(i);
       if (h.res === 'lake') {
         out += `<g class="tile lake${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}" data-k="h" data-id="${i}"><polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="#e3cd93" stroke="#f3e2b3" stroke-width="6"/>` +
-          `<ellipse cx="${cx}" cy="${cy}" rx="${S * 0.62}" ry="${S * 0.46}" fill="#4fa3c4" stroke="#2f7f9e" stroke-width="4"/>${fishIcon(cx - 30, cy + 2, 0.9)}` +
-          `<text x="${cx + 18}" y="${cy + 9}" text-anchor="middle" class="lake-nums" font-size="22" font-weight="900" fill="#fff">2 3 11 12</text></g>`;
+          `<ellipse cx="${cx}" cy="${cy - 8}" rx="${S * 0.6}" ry="${S * 0.42}" fill="#4fa3c4" stroke="#2f7f9e" stroke-width="4"/>${fishIcon(cx - 4, cy - 24, 1)}` +
+          `<rect x="${cx - 52}" y="${cy + 2}" width="104" height="30" rx="15" fill="#fffaf0" stroke="#2f7f9e" stroke-width="3"/>` +
+          `<text x="${cx}" y="${cy + 24}" text-anchor="middle" class="lake-nums" font-size="20" font-weight="900" fill="#1d2b36">2·3·11·12</text></g>`;
         return;
       }
       if (h.res === 'sea') {
@@ -772,7 +773,8 @@
   const FISH = [['lake', 2, '🏞️ Bandit to the lake'], ['steal', 3, '🫳 Steal a card'], ['resource', 4, '🎁 Any resource'], ['road', 5, '🛤️ Free road'], ['dev', 7, '🃏 Development card']];
   function fishOpts(g, L) {
     const have = (g.fish && me()) ? g.fish[me().seat] : 0, ok = L.fish || [];
-    return `<div class="fish-head">🐟 Fish: <b>${have}</b></div><div class="fish-grid">` + FISH.map(([k, c, label]) => `<button class="buildopt fishopt" data-fish="${k}"${ok.includes(k) ? '' : ' disabled'}><span class="bl">${label}</span><span class="bc">${c} 🐟</span></button>`).join('') + '</div>';
+    const boot = (L.bootTo || []).length ? `<div class="fish-head">👢 You have the old boot (you need 1 more point). Pass it to:</div><div class="fish-grid">` + L.bootTo.map(s => `<button class="buildopt" data-boot="${s}"><span class="bl">${pname(s)}</span></button>`).join('') + '</div>' : '';
+    return `<div class="fish-head">🐟 Fish: <b>${have}</b></div><div class="fish-grid">` + FISH.map(([k, c, label]) => `<button class="buildopt fishopt" data-fish="${k}"${ok.includes(k) ? '' : ' disabled'}><span class="bl">${label}</span><span class="bc">${c} 🐟</span></button>`).join('') + '</div>' + boot;
   }
   function modeName(g) { const m = ((st.room && st.room.modes) || []).find(x => x.id === (g && g.mode)); return m ? m.name : 'Classic'; }
   function mapLabel(g) {
@@ -781,7 +783,7 @@
   }
   function mapNote(g) {
     const lay = (g && g.layout) || 'classic', n = g ? g.players.length : 4;
-    return { classic: `19 tiles for ${n} players`, big: `30 tiles and partner turns for ${n} players`, isles: `Home island + 3 outer islands for ${n} players`, isles6: `Home island + 5 outer islands and partner turns for ${n} players` }[lay] || '';
+    return { classic: `19 tiles for ${n} players`, big: `30 tiles and partner turns for ${n} players`, isles: `Home island + 4 outer islands for ${n} players`, isles6: `Home island + 5 outer islands and partner turns for ${n} players` }[lay] || '';
   }
   function rulesRow(g) {
     const R = (g && g.rules) || {};
@@ -1130,7 +1132,7 @@
       const away = !seat.bot && !seat.connected;
       return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="${pcStyle(p.color, 0.22)}">` +
         `<span class="prow">${avatarHTML(p.avatar, p.color, 'xs')}<span class="pname">${esc(p.bot ? p.name.replace(/^Bot /, '') : p.name)}${away ? ' 📵' : ''}${seat.auto && !p.bot ? ' 🤖' : ''}</span></span>` +
-        `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}</span>` +
+        `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}${g.fish ? ' 🐟' + g.fish[i] : ''}${g.boot === i ? ' 👢' : ''}</span>` +
         `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}</span>${gainBadge(i)}</button>`;
     }).join(''))) return;
     $('players').querySelectorAll('.pchip').forEach(b => { b.onclick = () => openSheet('player', { seat: Number(b.dataset.seat) }); });
@@ -1670,6 +1672,7 @@
       if (k === 'steal') { const vs = g.players.filter(p => p.seat !== me().seat && p.cards > 0).map(p => p.seat); return openSheet('fishsteal', { victims: vs }); }
       act({ type: 'useFish', use: k }); closeSheet();
     }; });
+    el.querySelectorAll('[data-boot]').forEach(b => { b.onclick = () => { act({ type: 'passBoot', to: Number(b.dataset.boot) }); closeSheet(); }; });
     el.querySelectorAll('[data-fres]').forEach(b => { b.onclick = () => { act({ type: 'useFish', use: 'resource', res: b.dataset.fres }); closeSheet(); }; });
     el.querySelectorAll('[data-fvic]').forEach(b => { b.onclick = () => { act({ type: 'useFish', use: 'steal', victim: Number(b.dataset.fvic) }); closeSheet(); }; });
     on('b-ship', () => { closeSheet(); st.mode = 'ship'; st.sel = null; renderGame(); });

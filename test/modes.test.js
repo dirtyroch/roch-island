@@ -203,3 +203,18 @@ test('bots finish Fishing Village games at 3-6 seats on every level and spend fi
   }
   assert.ok(spent > 0);
 });
+
+test('Fishing Village old boot: holder needs 1 more point; passes only to someone with as many points', () => {
+  const s = E.newGame(players(3), 31, { mode: 'fishing' });
+  setupAll(s);
+  const seat = s.current, other = (seat + 1) % 3;
+  s.step = 'main'; s.boot = seat;
+  assert.equal(E.goalFor(s, seat), 11); assert.equal(E.goalFor(s, other), 10);
+  for (const k of Object.keys(s.buildings)) if (s.buildings[k].owner === other) delete s.buildings[k];
+  assert.ok(!E.bootTargets(s, seat).includes(other));
+  assert.throws(() => E.apply(s, seat, { type: 'passBoot', to: other }), /old boot/);
+  const third = (seat + 2) % 3;
+  assert.ok(E.bootTargets(s, seat).includes(third));
+  E.apply(s, seat, { type: 'passBoot', to: third });
+  assert.equal(s.boot, third); assert.equal(E.goalFor(s, seat), 10);
+});
