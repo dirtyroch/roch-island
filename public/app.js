@@ -201,6 +201,7 @@
   // ---------- what just happened: banner, big dice, pings, gains, activity log ----------
   const FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const PIECE_ICON = { road: '🛤️', settlement: '🏠', city: '🏙️' };
+  const ACH = { road: ['🛣️', 'took Longest Road'], army: ['🛡️', 'took Largest Army'], island: ['🏝️', 'settled a new island (+2)'], harbor: ['⚓', 'is Harbor Boss (+2)'] };
   const PIECE_NAME = { road: 'road', settlement: 'settlement', city: 'city' };
   const PRIORITY = ['win', 'timeout', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeClosed', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
   const resTok = (r) => `{{${r}}}`;
@@ -278,13 +279,13 @@
         head = { seat: e.seat, icon: '🤝', title: 'No one took the trade.' };
         break;
       case 'discard': head = { seat: e.seat, icon: '🗑️', title: `${nm(e.seat)} discarded cards` }; break;
-      case 'achieve': head = { seat: e.seat, icon: e.what === 'road' ? '🛣️' : '🛡️', title: `${nm(e.seat)} took ${e.what === 'road' ? 'Longest Road' : 'Largest Army'}` }; break;
+      case 'achieve': head = { seat: e.seat, icon: ACH[e.what] ? ACH[e.what][0] : '🛡️', title: `${nm(e.seat)} ${ACH[e.what] ? ACH[e.what][1] : 'took Largest Army'}` }; break;
       case 'turn':
         if (e.partner) { head = { seat: e.seat, icon: '🤝', title: e.seat === mine ? 'Your partner turn!' : `${nm(e.seat)}’s partner turn` }; subs.push('Build, buy or trade with the bank. No roll.'); }
         else head = { seat: e.seat, icon: '👉', title: e.seat === mine ? 'Your turn!' : `${nm(e.seat)}’s turn` };
         break;
     }
-    if (kind !== 'achieve') for (const a of fresh.filter(x => x.k === 'achieve')) subs.push(`${a.what === 'road' ? '🛣️' : '🛡️'} ${nm(a.seat)} took ${a.what === 'road' ? 'Longest Road' : 'Largest Army'}`);
+    if (kind !== 'achieve') for (const a of fresh.filter(x => x.k === 'achieve')) subs.push(`${ACH[a.what] ? ACH[a.what][0] : '🛡️'} ${nm(a.seat)} ${ACH[a.what] ? ACH[a.what][1] : 'took Largest Army'}`);
     if (kind !== 'turn' && kind !== 'start' && kind !== 'win') { const tn = fresh.find(x => x.k === 'turn' && x.seat === mine); if (tn) subs.push('Your turn!'); }
     head.sub = subs.filter(Boolean).slice(0, 2).join(' · ');
     head.kind = kind;
@@ -517,7 +518,15 @@
     });
     const m = modes.find(x => x.id === cur) || modes[0];
     $('gm-sub').textContent = m.short;
-    $('gm-note').textContent = (host ? '' : 'The host picks. ') + (m.blurb || '');
+    // house rules: small chips under the mode, any mode
+    const rules = r.rules || {}, list = r.ruleList || [];
+    const on = list.filter(x => rules[x.id]);
+    $('gm-note').textContent = (host ? '' : 'The host picks. ') + (m.blurb || '') + (on.length ? ' House rules: ' + on.map(x => x.name + ' (' + x.blurb + ')').join(' ') : '');
+    const row = $('hr-row');
+    if (row) {
+      setHTML(row, list.map(x => `<button type="button" class="hr-chip${rules[x.id] ? ' on' : ''}" data-rule="${esc(x.id)}" aria-pressed="${!!rules[x.id]}" title="${esc(x.blurb)}"${host ? '' : ' disabled'}>${esc(x.emoji)} ${esc(x.name)}</button>`).join(''));
+      row.querySelectorAll('[data-rule]').forEach(b => { b.onclick = host ? () => socket.emit('houseRule', { rule: b.dataset.rule, on: !(st.room.rules || {})[b.dataset.rule] }) : null; });
+    }
   }
   function renderBotLevelLobby() {
     const r = st.room, host = r.hostId === pid;
@@ -683,7 +692,7 @@
     const rolled = g.dice ? g.dice[0] + g.dice[1] : 0;
     g.board.hexes.forEach((h, i) => {
       const c = geo.hexes[i], cx = c.x * S, cy = c.y * S;
-      const pickable = st.mode === 'robber' && i !== g.robber && i !== g.pirate;
+      const pickable = st.mode === 'robber' && i !== g.robber && i !== g.pirate && !((g.legal && g.legal.robberBlocked) || []).includes(i);
       if (h.res === 'sea') {
         out += `<g class="tile sea${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}" data-k="h" data-id="${i}"><polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="#5eb0c9" stroke="#8fd0e0" stroke-width="3" opacity=".9"/>` +
           `<path d="M${cx - 30} ${cy + 6} q15 -12 30 0 t30 0" fill="none" stroke="#bfe6f0" stroke-width="5" stroke-linecap="round" opacity=".7"/></g>`;
@@ -746,14 +755,29 @@
     renderLife();
   }
   // A small boat on a sea edge: hull in the player's color, white sail, outlined so it reads on water.
+  function modeName(g) { const m = ((st.room && st.room.modes) || []).find(x => x.id === (g && g.mode)); return m ? m.name : 'Classic'; }
+  function mapLabel(g) {
+    const lay = (g && g.layout) || 'classic';
+    return { classic: 'Classic island', big: 'Big island', isles: 'Island sea', isles6: 'Big island sea' }[lay] || 'Classic island';
+  }
+  function mapNote(g) {
+    const lay = (g && g.layout) || 'classic', n = g ? g.players.length : 4;
+    return { classic: `19 tiles for ${n} players`, big: `30 tiles and partner turns for ${n} players`, isles: `Home island + 3 outer islands for ${n} players`, isles6: `Home island + 5 outer islands and partner turns for ${n} players` }[lay] || '';
+  }
+  function rulesRow(g) {
+    const R = (g && g.rules) || {};
+    const on = [R.harborBoss && 'Harbor Boss', R.gentleBandit && 'Gentle Bandit', R.quickStart && 'Quick Start'].filter(Boolean);
+    return `<div class="snd-row"><div>House rules<small>Set by the host in the lobby</small></div><b>${esc(on.length ? on.join(', ') : 'None')}</b></div>`;
+  }
   function boatMark(geo, e, color, cls) {
     const [a, b] = geo.edges[e].v.map(v => geo.vertices[v]);
     const mx = (a.x + b.x) / 2 * S, my = (a.y + b.y) / 2 * S;
     const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
     const rot = ang > 90 ? ang - 180 : ang < -90 ? ang + 180 : ang;
-    return `<g class="boat${cls ? ' ' + cls : ''}" transform="translate(${mx} ${my}) rotate(${rot})"><line x1="${-S / 2 + 8}" y1="0" x2="${S / 2 - 8}" y2="0" stroke="${color}" stroke-width="7" stroke-dasharray="4 9" stroke-linecap="round" opacity=".8"/>` +
-      `<path d="M-26 2 L26 2 L17 16 L-17 16 Z" fill="${color}" stroke="#1d2b36" stroke-width="3" stroke-linejoin="round"/>` +
-      `<line x1="0" y1="2" x2="0" y2="-28" stroke="#1d2b36" stroke-width="3"/><path d="M2 -26 L20 -2 L2 -2 Z" fill="#fff" stroke="#1d2b36" stroke-width="2.5" stroke-linejoin="round"/></g>`;
+    // a wake along the whole edge (so a boat line reads as a route), then a big boat, kept upright
+    return `<g class="boat${cls ? ' ' + cls : ''}"><g transform="translate(${mx} ${my}) rotate(${rot})"><line x1="${-S / 2 + 6}" y1="0" x2="${S / 2 - 6}" y2="0" stroke="${color}" stroke-width="10" stroke-dasharray="6 10" stroke-linecap="round" opacity=".85"/></g>` +
+      `<g transform="translate(${mx} ${my - 4}) scale(1.6)"><path d="M-24 2 L24 2 L15 15 L-15 15 Z" fill="${color}" stroke="#1d2b36" stroke-width="2.6" stroke-linejoin="round"/>` +
+      `<line x1="0" y1="2" x2="0" y2="-24" stroke="#1d2b36" stroke-width="2.6"/><path d="M2 -22 L18 -1 L2 -1 Z" fill="#fff" stroke="#1d2b36" stroke-width="2.2" stroke-linejoin="round"/></g></g>`;
   }
   function pirateMark(x, y) {
     return `<g class="pirate" pointer-events="none" transform="translate(${x} ${y - 6})"><ellipse cx="0" cy="34" rx="40" ry="8" fill="#000" opacity=".18"/>` +
@@ -888,7 +912,22 @@
 
   // ---------- pan & pinch ----------
   const svg = $('board');
-  function fitBoard() { st.fit = { ...WAVE.layoutOf(st.geo).fit }; st.vb = { ...st.fit }; }
+  function fitBoard() {
+    st.fit = { ...WAVE.layoutOf(st.geo).fit };
+    // Island maps on a phone: fit the land (islands), not the whole sea frame, so tiles stay big enough to tap
+    const wrap = $('board-wrap'), g = G();
+    if (st.geo && st.geo.land && wrap && g && g.mode === 'isles') {
+      const r = wrap.getBoundingClientRect();
+      if (r.width && r.width < 700) {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        const six = st.geo.layout === 'isles6' && st.geo.island; // 6 seats: zoom to the home island, pan to the rest
+        st.geo.hexes.forEach((h, i) => { if (!st.geo.land[i] || (six && st.geo.island[i] !== 0)) return; x0 = Math.min(x0, h.x); x1 = Math.max(x1, h.x); y0 = Math.min(y0, h.y); y1 = Math.max(y1, h.y); });
+        const m = six ? 1.6 : 1.25;
+        st.fit = { x: (x0 - m) * S, y: (y0 - m) * S, w: (x1 - x0 + 2 * m) * S, h: (y1 - y0 + 2 * m) * S };
+      }
+    }
+    st.vb = { ...st.fit };
+  }
   function applyVB() {
     const v = st.vb, box = `${v.x} ${v.y} ${v.w} ${v.h}`;
     svg.setAttribute('viewBox', box);
@@ -969,6 +1008,7 @@
     if (!myTurn()) return;
     if (st.mode === 'robber' && kind === 'h') {
       if (id === g.robber || id === g.pirate) return toast('Pick a different tile.', true);
+      if (((g.legal && g.legal.robberBlocked) || []).includes(id)) return toast('Gentle Bandit: not next to a player with 2 points or fewer.', true);
       st.sel = { kind: 'h', id };
       const vic = (g.legal.robberVictims || {})[id] || [];
       if (vic.length > 1) { renderBoard(); return openSheet('victim', { hex: id, victims: vic }); }
@@ -1450,6 +1490,9 @@
             speedRow() +
             `<div class="snd-row"><div>Speed Mode<small>Set by the host in the lobby</small></div><b>${esc(sm)}</b></div>` +
             `<div class="snd-row"><div>Bot difficulty<small>Set by the host in the lobby</small></div><b>${esc(bl[0].toUpperCase() + bl.slice(1))}</b></div>` +
+            `<div class="snd-row"><div>Game Mode<small>Set by the host in the lobby</small></div><b>${esc(modeName(g))}</b></div>` +
+            `<div class="snd-row"><div>Map<small>${esc(mapNote(g))}</small></div><b>${esc(mapLabel(g))}</b></div>` +
+            rulesRow(g) +
             `<p class="note rp-note">🛣️ <b>Colorblind-friendly roads:</b> every color has its own line down the middle of its roads: ${pal.SEATS.map(x => `<span class="rp-chip" style="background:${x.hex};color:${onColorText(x.hex)}">${esc(x.name)} ${esc(({ solid: 'solid', double: 'double', dashed: 'dashed', dashdot: 'dash-dot', zigzag: 'zigzag', dotted: 'dotted' })[x.road])}</span>`).join(' ')}. Houses and cities stay plain.</p>`;
         } else if (page === 'end') {
           const ranked = g.players.slice().sort((a, b) => b.vp - a.vp);

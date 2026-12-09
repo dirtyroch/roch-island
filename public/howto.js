@@ -244,7 +244,8 @@
       text: ['The host picks a <b>Game Mode</b> in the lobby. <b>Classic</b> is the usual island. In <b>Island Hopper</b> you start on a home island and sail to small islands across the sea.',
         'A <b>boat</b> costs <b>1 wood + 1 sheep</b>. Boats go on sea edges and chain like roads. A boat line and a road only join at one of your houses or cities. Once a turn you can move the open end of a boat line.',
         'On a 7, move the bandit on land <b>or</b> the pirate on the sea. Boats can’t be built or moved next to the pirate, and it steals from boat owners.',
-        'Your first house on each outer island is worth <b>+2 points</b>. Longest Road counts roads and boats. First to <b>12</b> wins.'],
+        'Your first house on each outer island is worth <b>+2 points</b>. Longest Road counts roads and boats. First to <b>12</b> wins.',
+        '<b>House rules</b> (any mode, host picks): <b>Harbor Boss</b> gives +2 to whoever has the most harbor points (house on a harbor 1, city 2, at least 3) and the goal goes up by 1. <b>Gentle Bandit</b> keeps the bandit and pirate away from anyone with 2 points or fewer. <b>Quick Start</b> makes your second starting piece a city.'],
     },
     {
       title: 'Adding up to 10', color: '#ffe9b8',

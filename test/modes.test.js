@@ -100,3 +100,64 @@ test('bots finish island games at 3-6 seats on every level, building boats', () 
     }
   }
 });
+
+// ---------- house rules ----------
+const play = (s, lv = 'hard') => {
+  let steps = 0;
+  while (s.phase !== 'over' && steps++ < 30000) {
+    const seats = [...new Set([...E.waitingOn(s), ...(s.trade ? s.players.map((_, i) => i) : [])])];
+    let did = false;
+    for (const seat of seats) { const a = B.decideLevel(s, seat, lv); if (!a) continue; E.apply(s, seat, a); did = true; break; }
+    assert.ok(did, 'stuck at ' + s.step);
+  }
+  return s;
+};
+
+test('house rules default off and normalize', () => {
+  assert.deepEqual(M.normRules({ harborBoss: true, junk: 1 }), { harborBoss: true, gentleBandit: false, quickStart: false });
+  assert.deepEqual(E.newGame(players(3), 1).rules, { harborBoss: false, gentleBandit: false, quickStart: false });
+});
+
+test('Quick Start: the second starting piece is a city', () => {
+  const s = E.newGame(players(4), 9, { rules: { quickStart: true } });
+  setupAll(s);
+  for (let i = 0; i < 4; i++) {
+    const mine = Object.values(s.buildings).filter(b => b.owner === i);
+    assert.deepEqual(mine.map(b => b.type).sort(), ['city', 'settlement']);
+    assert.equal(s.players[i].pieces.cities, 3); assert.equal(s.players[i].pieces.settlements, 4);
+    assert.equal(E.publicVP(s, i), 3);
+  }
+});
+
+test('Harbor Boss: 3+ harbor points earns +2 and the goal goes up by 1', () => {
+  const s = E.newGame(players(3), 4, { rules: { harborBoss: true } });
+  setupAll(s);
+  for (const k of Object.keys(s.buildings)) delete s.buildings[k];
+  const pv = s.board.ports.map(p => p.v[0]);
+  s.buildings[pv[0]] = { owner: 1, type: 'city' };
+  E.updateHarborBoss(s);
+  assert.equal(s.harborBoss.owner, null);
+  s.buildings[pv[3]] = { owner: 1, type: 'settlement' };
+  E.updateHarborBoss(s);
+  assert.equal(s.harborBoss.owner, 1);
+  assert.equal(E.publicVP(s, 1), 3 + 2);
+  assert.equal(E.viewFor(s, 0).winVP, 11);
+});
+
+test('Gentle Bandit: the bandit stays away from players with 2 points or fewer', () => {
+  const s = E.newGame(players(3), 12, { rules: { gentleBandit: true } });
+  setupAll(s);
+  s.step = 'robber'; s.pending = { after: 'main' };
+  const seat = s.current;
+  const geo = G(s);
+  const bad = s.board.hexes.map((_, h) => h).find(h => h !== s.robber && geo.hexes[h].vertices.some(v => s.buildings[v] && s.buildings[v].owner !== seat));
+  assert.ok(!E.robberOk(s, seat, bad));
+  assert.throws(() => E.apply(s, seat, { type: 'moveRobber', hex: bad, victim: s.buildings[geo.hexes[bad].vertices.find(v => s.buildings[v] && s.buildings[v].owner !== seat)].owner }), /Gentle Bandit/);
+});
+
+test('bots finish games with all house rules on, classic and islands, every level', () => {
+  for (const mode of ['classic', 'isles']) for (const lv of ['easy', 'hard', 'extreme']) for (const n of lv === 'extreme' ? [4] : [3, 6]) {
+    const s = play(E.newGame(players(n), 77 + n, { mode, rules: { harborBoss: true, gentleBandit: true, quickStart: true } }), lv);
+    assert.equal(s.phase, 'over');
+  }
+});

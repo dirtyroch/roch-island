@@ -593,3 +593,10 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 .emo-ic { width: 1em; height: 1em; vertical-align: -0.14em; overflow: visible; }
 .avatar .emo, .emoji-picker .emo, .sb-react .emo { vertical-align: middle; }
 .emo-t { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+
+/* Game Mode: house-rule chips (host toggles) */
+.game-mode .hr-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.game-mode .hr-chip { flex: 1 1 auto; min-height: 32px; padding: 3px 8px; border-radius: 999px; border: 2px solid #c9d3d8; background: #f3f6f7; color: var(--ink); font-weight: 800; font-size: .8rem; cursor: pointer; }
+.game-mode .hr-chip.on { background: #1f7a4d; border-color: #14532f; color: #fff; }
+.game-mode .hr-chip:disabled { cursor: default; }
+.game-mode .hr-chip:disabled:not(.on) { opacity: .6; }
