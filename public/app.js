@@ -520,8 +520,8 @@
     $('gm-sub').textContent = m.short;
     // house rules: small chips under the mode, any mode
     const rules = r.rules || {}, list = r.ruleList || [];
-    const on = list.filter(x => rules[x.id]);
-    $('gm-note').textContent = (host ? '' : 'The host picks. ') + (m.blurb || '') + (on.length ? ' House rules: ' + on.map(x => x.name + ' (' + x.blurb + ')').join(' ') : '');
+    
+    $('gm-note').textContent = (host ? '' : 'The host picks. ') + (m.blurb || '');
     const row = $('hr-row');
     if (row) {
       setHTML(row, list.map(x => `<button type="button" class="hr-chip${rules[x.id] ? ' on' : ''}" data-rule="${esc(x.id)}" aria-pressed="${!!rules[x.id]}" title="${esc(x.blurb)}"${host ? '' : ' disabled'}>${esc(x.emoji)} ${esc(x.name)}</button>`).join(''));
