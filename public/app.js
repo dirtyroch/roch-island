@@ -502,6 +502,40 @@
     hard: ['The usual bots', 'Hard is the standard bot: solid builders that always take good spots.'],
     extreme: ['Strong players', 'Extreme bots plan ahead, trade smart, and rob and block whoever is winning.'],
   };
+  // Mode explanation lines: {wood} etc. become the game's resource pictures (never emoji).
+  const explainLine = (t) => String(t).replace(/\{(wood|brick|sheep|wheat|ore)\}/g, (_, r) => A.mark(r, 17));
+  function modeExplainHTML(m, rules, list, host) {
+    const lines = (m && m.explain) || [m && m.blurb || ''];
+    const on = (list || []).filter(x => rules && rules[x.id]);
+    return `<ul class="gx-lines">${lines.map(t => `<li>${explainLine(t)}</li>`).join('')}</ul>` +
+      (on.length ? `<ul class="gx-rules">${on.map(x => `<li>${esc(x.emoji)} <b>${esc(x.name)}:</b> ${esc(x.blurb)}</li>`).join('')}</ul>` : '') +
+      `<div class="gx-foot">${host === false ? '<span class="gx-host">The host picks the mode.</span>' : ''}<button type="button" class="gx-more" data-mode-info="${esc(m.id)}">❓ What’s this mode?</button></div>`;
+  }
+  function pauseModeExplainHTML(g) {
+    const modes = (st.room && st.room.modes) || [];
+    const id = (g && g.mode) || (st.room && st.room.mode) || 'classic';
+    const m = modes.find(x => x.id === id);
+    if (!m) return '';
+    const rules = (g && g.rules) || (st.room && st.room.rules) || {};
+    return `<div class="gm-explain pause-explain">${modeExplainHTML(m, rules, (st.room && st.room.ruleList) || [])}</div>`;
+  }
+  function renderModeExplain(r, m, host, list) {
+    const el = $('gm-explain');
+    if (!el) return;
+    setHTML(el, modeExplainHTML(m, r.rules || {}, list, host));
+    el.querySelectorAll('[data-mode-info]').forEach(b => { b.onclick = () => openSheet('modeinfo', { mode: b.dataset.modeInfo }); });
+  }
+  function modeInfoSheetHTML(close, modeId) {
+    const modes = (st.room && st.room.modes) || [];
+    const m = modes.find(x => x.id === modeId) || { id: modeId, name: modeId, emoji: '', explain: [] };
+    const list = (st.room && st.room.ruleList) || [], rules = (st.room && st.room.rules) || {};
+    const how = (m.howto || []).map(([e, t, d]) => `<li>${esc(e)} <b>${esc(t)}:</b> ${esc(d)}</li>`).join('');
+    return `${close}<h3>${esc(m.emoji)} ${esc(m.name)}</h3>` +
+      `<ul class="gx-lines big">${((m.explain) || [m.blurb || '']).map(t => `<li>${explainLine(t)}</li>`).join('')}</ul>` +
+      (how ? `<ul class="gx-how">${how}</ul>` : '') +
+      (list.length ? `<h4 class="gx-h4">House rules (any mode)</h4><ul class="gx-rules">${list.map(x => `<li>${esc(x.emoji)} <b>${esc(x.name)}</b>${rules[x.id] ? ' <span class="gx-on">on</span>' : ''}: ${esc(x.blurb)}</li>`).join('')}</ul>` : '') +
+      `<button type="button" class="big howto-cta" id="mi-howto">📖 How to play this mode</button>`;
+  }
   // ---------- Game Mode: lobby picker (host picks, everyone sees it, locked once the game starts) ----------
   function renderGameModeLobby() {
     const r = st.room, host = r.hostId === pid;
@@ -525,10 +559,10 @@
     // house rules: small chips under the mode, any mode
     const rules = r.rules || {}, list = r.ruleList || [];
     
-    $('gm-note').textContent = (host ? '' : 'The host picks. ') + (m.blurb || '');
+    renderModeExplain(r, m, host, list);
     const row = $('hr-row');
     if (row) {
-      setHTML(row, list.map(x => `<button type="button" class="hr-chip${rules[x.id] ? ' on' : ''}" data-rule="${esc(x.id)}" aria-pressed="${!!rules[x.id]}" title="${esc(x.blurb)}"${host ? '' : ' disabled'}>${esc(x.emoji)} ${esc(x.name)}</button>`).join(''));
+      setHTML(row, list.map(x => `<button type="button" title="${esc(x.name + ': ' + x.blurb)}" class="hr-chip${rules[x.id] ? ' on' : ''}" data-rule="${esc(x.id)}" aria-pressed="${!!rules[x.id]}"${host ? '' : ' disabled'}>${esc(x.emoji)} ${esc(x.name)}</button>`).join(''));
       row.querySelectorAll('[data-rule]').forEach(b => { b.onclick = host ? () => socket.emit('houseRule', { rule: b.dataset.rule, on: !(st.room.rules || {})[b.dataset.rule] }) : null; });
     }
   }
@@ -1254,7 +1288,8 @@
     $('hw-next').textContent = hwIdx === window.HOWTO.count - 1 ? 'Got it ✓' : 'Next →';
   }
   function hwGo(i) { const sc = $('hw-scroll'); sc.scrollTo({ left: i * sc.clientWidth, behavior: 'smooth' }); }
-  function openHowto() {
+  function openHowto(card) {
+    if (typeof card !== 'number') card = null;
     if (!hwBuilt) {
       hwBuilt = true;
       $('hw-scroll').innerHTML = window.HOWTO.render();
@@ -1267,7 +1302,7 @@
     }
     closeSheet();
     $('howto').classList.remove('hidden');
-    $('hw-scroll').scrollLeft = 0; hwPaint();
+    const sc0 = $('hw-scroll'); sc0.scrollLeft = card ? card * sc0.clientWidth : 0; hwPaint();
     store.set('seenHowto', '1');
   }
   function closeHowto() { $('howto').classList.add('hidden'); }
@@ -1548,6 +1583,7 @@
             `<div class="snd-row"><div>Game Mode<small>Set by the host in the lobby</small></div><b>${esc(modeName(g))}</b></div>` +
             `<div class="snd-row"><div>Map<small>${esc(mapNote(g))}</small></div><b>${esc(mapLabel(g))}</b></div>` +
             rulesRow(g) +
+            pauseModeExplainHTML(g) +
             `<p class="note rp-note">🛣️ <b>Colorblind-friendly roads:</b> every color has its own line down the middle of its roads: ${pal.SEATS.map(x => `<span class="rp-chip" style="background:${x.hex};color:${onColorText(x.hex)}">${esc(x.name)} ${esc(({ solid: 'solid', double: 'double', dashed: 'dashed', dashdot: 'dash-dot', zigzag: 'zigzag', dotted: 'dotted' })[x.road])}</span>`).join(' ')}. Houses and cities stay plain.</p>`;
         } else if (page === 'end') {
           const ranked = g.players.slice().sort((a, b) => b.vp - a.vp);
@@ -1631,6 +1667,9 @@
           `<button class="big primary" id="dc-go"${total === d.need ? '' : ' disabled'}>Discard</button>`;
         break;
       }
+      case 'modeinfo':
+        h = modeInfoSheetHTML(close, d.mode || (st.room && st.room.mode) || 'classic');
+        break;
       case 'costs':
         h = `${close}<div class="costs-sheet">${costsHTML()}</div>`;
         break;
@@ -1662,6 +1701,8 @@
     if (!setHTML(el, h)) return;
     const on = (id, fn) => { const b = el.querySelector('#' + id); if (b) b.onclick = fn; };
     on('sx', closeSheet);
+    on('mi-howto', () => { closeSheet(); openHowto(16); });
+    el.querySelectorAll('[data-mode-info]').forEach(b => { b.onclick = () => openSheet('modeinfo', { mode: b.dataset.modeInfo }); });
     wireSteppers(el);
     on('sw-mute', () => audio.setMute(!audio.settings.mute));
     on('sw-confirm', () => { store.set('confirmEnd', store.get('confirmEnd') === '1' ? '0' : '1'); $('sheet')._html = null; refreshSheet(); });
