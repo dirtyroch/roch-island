@@ -796,8 +796,10 @@
     const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
     const rot = ang > 90 ? ang - 180 : ang < -90 ? ang + 180 : ang;
     // a wake along the whole edge (so a boat line reads as a route), then a big boat, kept upright
+    // the big 6-seat sea is drawn smaller on a phone, so its boats are bigger still
+    const k = geo.layout === 'isles6' ? 2.15 : 1.6;
     return `<g class="boat${cls ? ' ' + cls : ''}"><g transform="translate(${mx} ${my}) rotate(${rot})"><line x1="${-S / 2 + 6}" y1="0" x2="${S / 2 - 6}" y2="0" stroke="${color}" stroke-width="10" stroke-dasharray="6 10" stroke-linecap="round" opacity=".85"/></g>` +
-      `<g transform="translate(${mx} ${my - 4}) scale(1.6)"><path d="M-24 2 L24 2 L15 15 L-15 15 Z" fill="${color}" stroke="#1d2b36" stroke-width="2.6" stroke-linejoin="round"/>` +
+      `<g transform="translate(${mx} ${my - 4}) scale(${k})"><path d="M-24 2 L24 2 L15 15 L-15 15 Z" fill="${color}" stroke="#1d2b36" stroke-width="2.6" stroke-linejoin="round"/>` +
       `<line x1="0" y1="2" x2="0" y2="-24" stroke="#1d2b36" stroke-width="2.6"/><path d="M2 -22 L18 -1 L2 -1 Z" fill="#fff" stroke="#1d2b36" stroke-width="2.2" stroke-linejoin="round"/></g></g>`;
   }
   function fishIcon(x, y, k) {
