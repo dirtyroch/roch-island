@@ -38,6 +38,15 @@
       name: 'big', sand: { xv: 505 + 50 * SQRT3, yt: 505 * SQRT3 / 2 + 150 },
       fit: { x: -630, y: -650, w: 1260, h: 1300 }, pan: { x0: -690, x1: 690, y0: -710, y1: 710 }, slots: PORT_SLOTS_BIG, near: 880,
     },
+    // Island Hopper frames (hexagons of radius 3 and 4): same margins as classic, scaled by frame size
+    isles: {
+      name: 'isles', sand: { xv: 707, yt: 612 },
+      fit: { x: -756, y: -700, w: 1512, h: 1400 }, pan: { x0: -840, x1: 840, y0: -784, y1: 784 }, slots: [], near: 980,
+    },
+    isles6: {
+      name: 'isles6', sand: { xv: 909, yt: 787 },
+      fit: { x: -972, y: -900, w: 1944, h: 1800 }, pan: { x0: -1080, x1: 1080, y0: -1008, y1: 1008 }, slots: [], near: 1260,
+    },
   };
   function layoutOf(g) {
     if (!g) return LAYOUTS.classic;
@@ -230,8 +239,8 @@
       const a = geo.vertices[p.v[0]], b = geo.vertices[p.v[1]];
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(mx, my) || 1;
       list.push({
-        px: (mx + mx / len * 0.62) * S,
-        py: (my + my / len * 0.62) * S,
+        px: (mx + (p.out ? p.out[0] : mx / len) * 0.62) * S,
+        py: (my + (p.out ? p.out[1] : my / len) * 0.62) * S,
         ax: a.x * S, ay: a.y * S,
         bx: b.x * S, by: b.y * S
       });
@@ -241,7 +250,7 @@
 
   function resolvePorts(geo, ports) {
     if (ports && ports.length) {
-      return ports.map(p => ({ v: p.v.slice() }));
+      return ports.map(p => (p.out ? { v: p.v.slice(), out: p.out } : { v: p.v.slice() }));
     }
     if (geo.coastal && geo.edges) {
       return layoutOf(geo).slots.map(slot => {

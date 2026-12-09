@@ -2,7 +2,7 @@
 (function () {
   const A = window.ART, S = A.S;
   const RES = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
-  const COST = { road: { wood: 1, brick: 1 }, settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, city: { wheat: 2, ore: 3 }, dev: { sheep: 1, wheat: 1, ore: 1 } };
+  const COST = { road: { wood: 1, brick: 1 }, settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, city: { wheat: 2, ore: 3 }, dev: { sheep: 1, wheat: 1, ore: 1 }, ship: { wood: 1, sheep: 1 } };
   const DEV = {
     knight: { name: 'Knight', icon: '🤠', text: 'Move the bandit and steal a card. Three or more knights can earn Largest Army (+2).' },
     vp: { name: 'Victory Point', icon: '⭐', text: 'Worth 1 point. It stays hidden and counts automatically.' },
@@ -191,9 +191,9 @@
   // 3-4 players use the classic island, 5-6 the big one. Each is fetched once and kept.
   const geoCache = {};
   async function ensureGeo() {
-    const lay = (st.game && st.game.layout) === 'big' ? 'big' : 'classic';
+    const lay = ['big', 'isles', 'isles6'].includes(st.game && st.game.layout) ? st.game.layout : 'classic';
     // one request per island, shared by every state update that arrives while it loads
-    if (!geoCache[lay]) geoCache[lay] = fetch(lay === 'big' ? '/geo.json?layout=big' : '/geo.json').then(r => r.json()).catch(e => { delete geoCache[lay]; throw e; });
+    if (!geoCache[lay]) geoCache[lay] = fetch(lay === 'classic' ? '/geo.json' : '/geo.json?layout=' + lay).then(r => r.json()).catch(e => { delete geoCache[lay]; throw e; });
     const geo = await geoCache[lay];
     if (st.geo !== geo) { st.geo = geo; st.boardKey = ''; st.vb = null; const fx = $('board-fx'); if (fx) fx._bounds = null; }
   }
@@ -425,7 +425,7 @@
       const note = left === 0 ? 'Empty' : `${left} left`;
       deck = `<li class="deck-row${left === 0 ? ' empty' : left <= 3 ? ' low' : ''}"><span>🃏 Deck</span><b>${note}</b></li>`;
     }
-    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
+    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + (g && g.mode === 'isles' ? row('⛵', 'Boat', COST.ship) : '') + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
   }
   function renderDeckBadge() {
     const el = $('dev-deck'), g = G();
@@ -497,6 +497,28 @@
     hard: ['The usual bots', 'Hard is the standard bot: solid builders that always take good spots.'],
     extreme: ['Strong players', 'Extreme bots plan ahead, trade smart, and rob and block whoever is winning.'],
   };
+  // ---------- Game Mode: lobby picker (host picks, everyone sees it, locked once the game starts) ----------
+  function renderGameModeLobby() {
+    const r = st.room, host = r.hostId === pid;
+    const modes = r.modes || [{ id: 'classic', name: 'Classic', emoji: '🏝️', short: 'The original island', blurb: '' }];
+    const cur = r.mode || 'classic';
+    const seg = $('gm-seg');
+    if (!seg) return;
+    const key = modes.map(m => m.id).join(',');
+    if (seg.dataset.key !== key) {
+      seg.dataset.key = key;
+      setHTML(seg, modes.map(m => `<button class="seg-b" data-game-mode="${esc(m.id)}" type="button">${esc(m.emoji)} ${esc(m.name)}</button>`).join(''));
+    }
+    seg.querySelectorAll('[data-game-mode]').forEach(b => {
+      const v = b.dataset.gameMode;
+      b.classList.toggle('on', v === cur); b.setAttribute('aria-pressed', String(v === cur));
+      b.disabled = !host;
+      b.onclick = host ? () => { if (v !== (st.room.mode || 'classic')) socket.emit('gameMode', { mode: v }); } : null;
+    });
+    const m = modes.find(x => x.id === cur) || modes[0];
+    $('gm-sub').textContent = m.short;
+    $('gm-note').textContent = (host ? '' : 'The host picks. ') + (m.blurb || '');
+  }
   function renderBotLevelLobby() {
     const r = st.room, host = r.hostId === pid;
     const cur = r.botLevel || 'hard';
@@ -570,10 +592,12 @@
     $('btn-bot').disabled = r.seats.length >= MAX_SEATS;
     $('btn-start').disabled = r.seats.length < 3;
     const n = r.seats.length;
-    const island = n >= 5 ? `Big island for ${n}: 30 tiles, and partner turns so nobody waits long.` : n >= 3 ? `Classic island for ${n}. Add a 5th or 6th seat for the big island.` : '';
+    let island = n >= 5 ? `Big island for ${n}: 30 tiles, and partner turns so nobody waits long.` : n >= 3 ? `Classic island for ${n}. Add a 5th or 6th seat for the big island.` : '';
+    if ((r.mode || 'classic') === 'isles' && n >= 3) island = n >= 5 ? `Island Hopper for ${n}: a big sea with 5 outer islands, and partner turns.` : `Island Hopper for ${n}: home island plus 3 outer islands.`;
     $('lobby-note').textContent = host ? (n < 3 ? 'You need 3 to 6 players. Invite family or add a bot.' : 'Ready when you are. ' + island) : (n >= 3 ? island + ' ' : '') + 'Waiting for the host to start.';
     renderSpeedModeLobby();
     renderBotLevelLobby();
+    renderGameModeLobby();
   }
 
   function renderBuddyPicker(r) {
@@ -638,12 +662,19 @@
     if (key !== st.boardKey) { st.boardKey = key; st.vb = null; }
     renderSea();
     let out = '';
-    out += `<polygon points="${islandOutline()}" fill="#ecd9a3" stroke="#d6bd7c" stroke-width="6"/>`;
+    const isles = g.mode === 'isles';
+    if (!isles) out += `<polygon points="${islandOutline()}" fill="#ecd9a3" stroke="#d6bd7c" stroke-width="6"/>`;
+    else {
+      // Island Hopper: open sea inside a soft frame, and a sand beach around every island tile
+      out += `<polygon points="${islandOutline()}" fill="#7cc3d6" stroke="#5aa9c0" stroke-width="6" opacity=".55"/>`;
+      g.board.hexes.forEach((h, i) => { if (h.res !== 'sea') { const c = geo.hexes[i]; out += `<polygon points="${A.hexPoints(c.x * S, c.y * S, S + 12)}" fill="#ecd9a3" stroke="#d6bd7c" stroke-width="4"/>`; } });
+    }
     // ports
     for (const p of g.board.ports) {
       const a = geo.vertices[p.v[0]], b = geo.vertices[p.v[1]];
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, len = Math.hypot(mx, my);
-      const px = (mx + mx / len * 0.62) * S, py = (my + my / len * 0.62) * S;
+      const ox = p.out ? p.out[0] : mx / len, oy = p.out ? p.out[1] : my / len;
+      const px = (mx + ox * 0.62) * S, py = (my + oy * 0.62) * S;
       out += `<line x1="${a.x * S}" y1="${a.y * S}" x2="${px}" y2="${py}" class="pier"/><line x1="${b.x * S}" y1="${b.y * S}" x2="${px}" y2="${py}" class="pier"/>`;
       out += `<g class="port"><circle cx="${px}" cy="${py}" r="33"/><text x="${px}" y="${py - 8}" text-anchor="middle" class="port-ratio">${p.type === 'any' ? '3:1' : '2:1'}</text>` +
         A.markGroup(p.type === 'any' ? 'any' : p.type, px, py + 16, 22) + '</g>';
@@ -652,7 +683,12 @@
     const rolled = g.dice ? g.dice[0] + g.dice[1] : 0;
     g.board.hexes.forEach((h, i) => {
       const c = geo.hexes[i], cx = c.x * S, cy = c.y * S;
-      const pickable = st.mode === 'robber' && i !== g.robber;
+      const pickable = st.mode === 'robber' && i !== g.robber && i !== g.pirate;
+      if (h.res === 'sea') {
+        out += `<g class="tile sea${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}" data-k="h" data-id="${i}"><polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="#5eb0c9" stroke="#8fd0e0" stroke-width="3" opacity=".9"/>` +
+          `<path d="M${cx - 30} ${cy + 6} q15 -12 30 0 t30 0" fill="none" stroke="#bfe6f0" stroke-width="5" stroke-linecap="round" opacity=".7"/></g>`;
+        return;
+      }
       out += `<g class="tile${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}${h.num === rolled && st.flash && i !== g.robber ? ' hit' : ''}" data-k="h" data-id="${i}">` +
         `<polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="${A.COLORS[h.res]}" stroke="#f3e2b3" stroke-width="6"/>${A.deco(h.res, cx, cy)}` +
         (h.num ? A.token(cx, cy, h.num) : '') + '</g>';
@@ -663,6 +699,8 @@
       const color = g.players[owner].color;
       out += roadLine(a, b, color, '');
     }
+    // boats (Island Hopper)
+    for (const [e, owner] of Object.entries(g.ships || {})) out += boatMark(geo, Number(e), g.players[owner].color, '');
     // buildings
     for (const [v, b] of Object.entries(g.buildings)) {
       const p = geo.vertices[v], color = g.players[b.owner].color;
@@ -676,10 +714,14 @@
       const delay = grabbing ? Math.min(0, st.stealAnim.start - Date.now()) : 0;
       const grab = grabbing ? ` class="bandit-grab" style="--grab-ms:${st.stealAnim.grabMs}ms;animation-delay:${delay}ms"` : '';
       out += `<g${grab}>` + A.bandit(c.x * S, c.y * S - 4 + (g.board.hexes[g.robber].num ? -36 : 0)) + '</g>'; }
+    // pirate (Island Hopper)
+    if (isles && g.pirate !== null && g.pirate !== undefined) { const c = geo.hexes[g.pirate]; out += pirateMark(c.x * S, c.y * S); }
     // highlights
     const L = g.legal || {};
-    if (st.mode === 'road' || st.mode === 'setupRoad' || st.mode === 'freeRoad') {
-      for (const e of L.roads || []) {
+    const edgeList = st.mode === 'road' ? (L.roads || []) : st.mode === 'setupRoad' ? (L.roads || []).concat(L.setupShips || []) : st.mode === 'freeRoad' ? (L.roads || []).concat(L.ships || [])
+      : st.mode === 'ship' ? (L.ships || []) : st.mode === 'moveFrom' ? Object.keys(L.shipMoves || {}).map(Number) : st.mode === 'moveTo' && st.moveFrom !== undefined ? ((L.shipMoves || {})[st.moveFrom] || []) : null;
+    if (edgeList) {
+      for (const e of edgeList) {
         const [a, b] = geo.edges[e].v.map(v => geo.vertices[v]);
         const sel = st.sel && st.sel.kind === 'e' && st.sel.id === e;
         out += sel ? roadLine(a, b, g.players[me().seat].color, ' ghost') : '';
@@ -702,6 +744,22 @@
     if (!st.vb) fitBoard();
     applyVB();
     renderLife();
+  }
+  // A small boat on a sea edge: hull in the player's color, white sail, outlined so it reads on water.
+  function boatMark(geo, e, color, cls) {
+    const [a, b] = geo.edges[e].v.map(v => geo.vertices[v]);
+    const mx = (a.x + b.x) / 2 * S, my = (a.y + b.y) / 2 * S;
+    const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    const rot = ang > 90 ? ang - 180 : ang < -90 ? ang + 180 : ang;
+    return `<g class="boat${cls ? ' ' + cls : ''}" transform="translate(${mx} ${my}) rotate(${rot})"><line x1="${-S / 2 + 8}" y1="0" x2="${S / 2 - 8}" y2="0" stroke="${color}" stroke-width="7" stroke-dasharray="4 9" stroke-linecap="round" opacity=".8"/>` +
+      `<path d="M-26 2 L26 2 L17 16 L-17 16 Z" fill="${color}" stroke="#1d2b36" stroke-width="3" stroke-linejoin="round"/>` +
+      `<line x1="0" y1="2" x2="0" y2="-28" stroke="#1d2b36" stroke-width="3"/><path d="M2 -26 L20 -2 L2 -2 Z" fill="#fff" stroke="#1d2b36" stroke-width="2.5" stroke-linejoin="round"/></g>`;
+  }
+  function pirateMark(x, y) {
+    return `<g class="pirate" pointer-events="none" transform="translate(${x} ${y - 6})"><ellipse cx="0" cy="34" rx="40" ry="8" fill="#000" opacity=".18"/>` +
+      `<path d="M-38 6 L38 6 L26 30 L-26 30 Z" fill="#2b2b33" stroke="#0e0e12" stroke-width="4" stroke-linejoin="round"/>` +
+      `<line x1="0" y1="6" x2="0" y2="-40" stroke="#0e0e12" stroke-width="4"/><path d="M3 -38 L32 -6 L3 -6 Z" fill="#2b2b33" stroke="#0e0e12" stroke-width="3" stroke-linejoin="round"/>` +
+      `<circle cx="14" cy="-16" r="6" fill="#fff"/><circle cx="12" cy="-17" r="1.6" fill="#2b2b33"/><circle cx="16" cy="-17" r="1.6" fill="#2b2b33"/></g>`;
   }
   function roadLine(a, b, color, cls) {
     // Full length to the vertices, round caps so same-color roads read as one continuous path.
@@ -910,11 +968,12 @@
     const g = G();
     if (!myTurn()) return;
     if (st.mode === 'robber' && kind === 'h') {
-      if (id === g.robber) return toast('Pick a different tile.', true);
+      if (id === g.robber || id === g.pirate) return toast('Pick a different tile.', true);
       st.sel = { kind: 'h', id };
       const vic = (g.legal.robberVictims || {})[id] || [];
       if (vic.length > 1) { renderBoard(); return openSheet('victim', { hex: id, victims: vic }); }
-      showConfirm(vic.length ? `Move the bandit here and steal from ${pname(vic[0])}?` : 'Move the bandit here?', 'Move', () => act({ type: 'moveRobber', hex: id, victim: vic[0] }));
+      const who = g.board.hexes[id].res === 'sea' ? 'pirate' : 'bandit';
+      showConfirm(vic.length ? `Move the ${who} here and steal from ${pname(vic[0])}?` : `Move the ${who} here?`, 'Move', () => act({ type: 'moveRobber', hex: id, victim: vic[0] }));
       return renderBoard();
     }
     if (kind === 'v' && ['settlement', 'setupSettlement', 'city'].includes(st.mode)) {
@@ -922,6 +981,21 @@
       const m = st.mode;
       showConfirm(m === 'city' ? 'Upgrade to a city here?' : 'Build a settlement here?', 'Build',
         () => act(m === 'city' ? { type: 'buildCity', vertex: id } : m === 'setupSettlement' ? { type: 'setupSettlement', vertex: id } : { type: 'buildSettlement', vertex: id }));
+      return renderBoard();
+    }
+    if (kind === 'e' && st.mode === 'moveFrom') { st.moveFrom = id; st.mode = 'moveTo'; st.sel = null; renderGame(); return; }
+    if (kind === 'e' && st.mode === 'moveTo') {
+      st.sel = { kind: 'e', id };
+      const from = st.moveFrom;
+      showConfirm('Sail the boat here?', 'Move', () => act({ type: 'moveShip', from, to: id }));
+      return renderBoard();
+    }
+    const L = g.legal || {};
+    const boatHere = kind === 'e' && (st.mode === 'ship' || (st.mode === 'setupRoad' && (L.setupShips || []).includes(id) && !(L.roads || []).includes(id)) || (st.mode === 'freeRoad' && (L.ships || []).includes(id) && !(L.roads || []).includes(id)));
+    if (boatHere) {
+      st.sel = { kind: 'e', id };
+      const m = st.mode;
+      showConfirm(m === 'freeRoad' ? 'Build a free boat here?' : 'Build a boat here?', 'Build', () => act(m === 'setupRoad' ? { type: 'setupRoad', edge: id, ship: true } : { type: 'buildShip', edge: id }));
       return renderBoard();
     }
     if (kind === 'e' && ['road', 'setupRoad', 'freeRoad'].includes(st.mode)) {
@@ -938,7 +1012,7 @@
     $('confirm-yes').onclick = () => {
       if (Date.now() - shownAt < 350) return; // ignore a ghost click from the tap that opened it
       hideConfirm(); st.sel = null;
-      if (['road', 'settlement', 'city'].includes(st.mode)) st.mode = null; // one build per pick; tap Build again for more
+      if (['road', 'settlement', 'city', 'ship', 'moveTo'].includes(st.mode)) st.mode = null; // one build per pick; tap Build again for more
       fn();
     };
   }
@@ -954,7 +1028,7 @@
       else if (g.step === 'setupRoad') st.mode = 'setupRoad';
       else if (g.step === 'robber') st.mode = 'robber';
       else if (g.step === 'roadBuilding') st.mode = 'freeRoad';
-      else if (!['road', 'settlement', 'city'].includes(st.mode)) st.mode = null;
+      else if (!['road', 'settlement', 'city', 'ship', 'moveFrom', 'moveTo'].includes(st.mode)) st.mode = null;
     } else st.mode = null;
     if (!st.sel) hideConfirm();
     // flash rolled tiles
@@ -1011,7 +1085,7 @@
         robber: 'Move the bandit: tap a tile.',
         discard: 'Waiting for discards…',
         roadBuilding: `Place ${g.freeRoads} free road${g.freeRoads > 1 ? 's' : ''}.`,
-        main: st.mode === 'road' ? 'Tap a glowing edge to build a road.' : st.mode === 'settlement' ? 'Tap a glowing corner to build a settlement.' : st.mode === 'city' ? 'Tap one of your settlements to make it a city.' : g.pair ? 'Partner turn: build, buy, or bank trade.' : 'Build, trade, or end your turn.',
+        main: st.mode === 'ship' ? 'Tap a glowing sea edge to build a boat.' : st.mode === 'moveFrom' ? 'Tap the boat you want to move.' : st.mode === 'moveTo' ? 'Tap where the boat should go.' : st.mode === 'road' ? 'Tap a glowing edge to build a road.' : st.mode === 'settlement' ? 'Tap a glowing corner to build a settlement.' : st.mode === 'city' ? 'Tap one of your settlements to make it a city.' : g.pair ? 'Partner turn: build, buy, or bank trade.' : 'Build, trade, or end your turn.',
       })[g.step];
     } else {
       const who = pname(g.current);
@@ -1408,6 +1482,8 @@
         const devNote = !g.devLeft ? 'Deck empty — no more left' : !has(COST.dev) ? 'Need sheep, wheat and ore' : g.devLeft <= 3 ? `Only ${g.devLeft} left in the deck` : `${g.devLeft} left in the deck`;
         h = `${close}<h3>Build</h3>` +
           opt('b-road', '🛤️ Road', COST.road, (L.roads || []).length > 0, !has(COST.road) ? 'Need wood + brick' : !(L.roads || []).length ? 'No open spots' : `${m && g.players[m.seat].pieces.roads} left`) +
+          (g.mode === 'isles' ? opt('b-ship', '⛵ Boat', COST.ship, (L.ships || []).length > 0, !has(COST.ship) ? 'Need wood + sheep' : !(L.ships || []).length ? 'No open sea edge next to you' : `${m && g.players[m.seat].pieces.ships} left`) +
+            opt('b-move', '↪️ Move a boat', {}, Object.keys(L.shipMoves || {}).length > 0, Object.keys(L.shipMoves || {}).length ? 'Free, once a turn' : 'Only the open end of a boat line') : '') +
           opt('b-set', '🏠 Settlement', COST.settlement, (L.settlements || []).length > 0, !has(COST.settlement) ? 'Need wood, brick, sheep, wheat' : !(L.settlements || []).length ? 'No legal spot yet: extend a road' : '+1 point') +
           opt('b-city', '🏙️ City', COST.city, (L.cities || []).length > 0, !has(COST.city) ? 'Need 2 wheat + 3 ore' : '+1 more point, double production') +
           opt('b-dev', '🃏 Development card', COST.dev, !!L.canBuyDev, devNote, devCls);
@@ -1516,6 +1592,8 @@
     }
     on('b-road', () => { closeSheet(); st.mode = 'road'; st.sel = null; renderGame(); });
     on('b-set', () => { closeSheet(); st.mode = 'settlement'; st.sel = null; renderGame(); });
+    on('b-ship', () => { closeSheet(); st.mode = 'ship'; st.sel = null; renderGame(); });
+    on('b-move', () => { closeSheet(); st.mode = 'moveFrom'; st.moveFrom = undefined; st.sel = null; renderGame(); });
     on('b-city', () => { closeSheet(); st.mode = 'city'; st.sel = null; renderGame(); });
     on('b-dev', () => { act({ type: 'buyDev' }); closeSheet(); });
     on('t-bank', () => { d.tab = 'bank'; refreshSheet(); });

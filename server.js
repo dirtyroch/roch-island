@@ -8,6 +8,7 @@ const E = require('./lib/engine');
 const { decideLevel, normLevel } = require('./lib/bot');
 const pace = require('./lib/pace');
 const SM = require('./lib/speedmode');
+const MODES = require('./lib/modes');
 const CHAT = require('./lib/chat');
 const TIPS = require('./lib/tips');
 const AV = require('./lib/avatars');
@@ -49,9 +50,10 @@ function createGameServer(opts = {}) {
       hexes: GEO.hexes.map(h => ({ x: h.x, y: h.y, vertices: h.vertices })),
       vertices: GEO.vertices.map(v => ({ x: v.x, y: v.y })),
       edges: GEO.edges.map(e => ({ v: e.v })),
+      land: GEO.land || null,
     });
   }
-  app.get('/geo.json', (req, res) => res.type('json').set('Cache-Control', 'public, max-age=86400').send(geoJson[req.query.layout === 'big' ? 'big' : 'classic']));
+  app.get('/geo.json', (req, res) => res.type('json').set('Cache-Control', 'public, max-age=86400').send(geoJson[geoJson[req.query.layout] ? req.query.layout : 'classic']));
   app.get('/r/:code', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
   app.get('/qr/:code.svg', async (req, res) => {
     const code = String(req.params.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -73,7 +75,7 @@ function createGameServer(opts = {}) {
   function freeColor(room) { return COLORS.findIndex(c => !room.seats.some(s => s.color === c)); }
 
   function newRoom(host) {
-    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0, speedMode: 'off', botLevel: 'hard', clock: null, chat: [], chatN: 0, limiter: CHAT.makeLimiter() };
+    const room = { code: newCode(), hostId: host.id, seats: [], game: null, sockets: new Map(), timer: null, touched: Date.now(), errors: 0, speed: 'normal', paceN: 0, speedMode: 'off', botLevel: 'hard', mode: 'classic', clock: null, chat: [], chatN: 0, limiter: CHAT.makeLimiter() };
     rooms.set(room.code, room);
     return room;
   }
@@ -99,7 +101,7 @@ function createGameServer(opts = {}) {
 
   function roomView(room) {
     return {
-      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed, speedMode: SM.normMode(room.speedMode), botLevel: normLevel(room.botLevel), paused: room.pause ? { by: room.pause.by, at: room.pause.at } : null,
+      code: room.code, hostId: room.hostId, started: !!room.game, speed: room.speed, speedMode: SM.normMode(room.speedMode), botLevel: normLevel(room.botLevel), mode: MODES.normMode(room.mode), modes: MODES.publicInfo(), paused: room.pause ? { by: room.pause.by, at: room.pause.at } : null,
       seats: room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, colorName: s.colorName, avatar: s.avatar, bot: s.bot, auto: s.auto, connected: s.connected })),
     };
   }
@@ -223,7 +225,7 @@ function createGameServer(opts = {}) {
     if (room.clock && room.clock.timer) clearTimeout(room.clock.timer);
     room.clock = null; // a rematch starts fresh clocks; the chosen Speed Mode carries over
     room.pause = null;
-    room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, avatar: s.avatar, bot: s.bot })), seed);
+    room.game = E.newGame(room.seats.map(s => ({ id: s.id, name: s.name, color: s.color, avatar: s.avatar, bot: s.bot })), seed, { mode: MODES.normMode(room.mode) });
   }
 
   io.on('connection', (socket) => {
@@ -351,6 +353,14 @@ function createGameServer(opts = {}) {
       const l = normLevel(d.level);
       if (l === room.botLevel) return;
       room.botLevel = l;
+      broadcast(room);
+    });
+    // Lobby only: the host picks the Game Mode (Classic, Island Hopper, ...). It locks when the game starts.
+    socket.on('gameMode', (d = {}) => {
+      if (!hostOnly() || room.game) return;
+      const m = MODES.normMode(d.mode);
+      if (m === room.mode) return;
+      room.mode = m;
       broadcast(room);
     });
     // Lobby only: the host picks Speed Mode (a time limit per turn). It locks when the game starts.
