@@ -418,6 +418,10 @@
   function paintCosts() {
     const el = $('costs');
     if (!el) return;
+    el.innerHTML = costsHTML();
+  }
+  // The same mode-aware cost chart for the side panel (wide screens) and the 💰 sheet (phones).
+  function costsHTML() {
     const g = G();
     const left = g && typeof g.devLeft === 'number' ? g.devLeft : null;
     const row = (icon, name, cost, extra) => `<li><span>${icon} ${name}${extra ? `<small>${extra}</small>` : ''}</span><b>${costText(cost)}</b></li>`;
@@ -426,7 +430,7 @@
       const note = left === 0 ? 'Empty' : `${left} left`;
       deck = `<li class="deck-row${left === 0 ? ' empty' : left <= 3 ? ' low' : ''}"><span>🃏 Deck</span><b>${note}</b></li>`;
     }
-    el.innerHTML = '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + (g && g.mode === 'isles' ? row('⛵', 'Boat', COST.ship) : '') + (g && g.mode === 'rivers' ? row('🌉', 'Bridge', { brick: 2, wood: 1 }, '+1 coin') : '') + (g && g.mode === 'rivers' && g.coins && me() ? `<li><span>🪙 Coins</span><b>${g.coins[me().seat]}</b></li>` : '') + (g && g.mode === 'fishing' && g.fish && me() ? `<li><span>🐟 Fish</span><b>${g.fish[me().seat]}</b></li>` : '') + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
+    return '<h3>Costs</h3><ul>' + row('🛤️', 'Road', COST.road) + (g && g.mode === 'isles' ? row('⛵', 'Boat', COST.ship) : '') + (g && g.mode === 'rivers' ? row('🌉', 'Bridge', { brick: 2, wood: 1 }, '+1 coin') : '') + (g && g.mode === 'rivers' && g.coins && me() ? `<li><span>🪙 Coins</span><b>${g.coins[me().seat]}</b></li>` : '') + (g && g.mode === 'fishing' && g.fish && me() ? `<li><span>🐟 Fish</span><b>${g.fish[me().seat]}</b></li>` : '') + row('🏠', 'Settlement', COST.settlement, '1 point') + row('🏙️', 'City', COST.city, '2 points') + row('🃏', 'Card', COST.dev) + deck + '</ul>';
   }
   function renderDeckBadge() {
     const el = $('dev-deck'), g = G();
@@ -939,6 +943,7 @@
     const lay = WAVE.layoutOf(st.geo);
     if (lay.name === 'classic') {
       const rad = (r || 5.05) * S;
+      const pts = [];
       for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i); pts.push(`${(Math.cos(a) * rad).toFixed(0)},${(Math.sin(a) * rad).toFixed(0)}`); }
       return pts.join(' ');
     }
@@ -1299,6 +1304,7 @@
     on('a-over', () => openSheet('over'));
   }
   $('btn-log').onclick = () => openSheet('log');
+  $('btn-costs').onclick = () => openSheet('costs');
 
   function bundlePills(b, hand) {
     return RES.filter(r => b[r]).map(r => {
@@ -1612,6 +1618,9 @@
           `<button class="big primary" id="dc-go"${total === d.need ? '' : ' disabled'}>Discard</button>`;
         break;
       }
+      case 'costs':
+        h = `${close}<div class="costs-sheet">${costsHTML()}</div>`;
+        break;
       case 'fishres':
         h = `${close}<h3>🐟 Pick a resource (4 fish)</h3>` + RES.map(r => `<button class="big" data-fres="${r}">${r[0].toUpperCase() + r.slice(1)}${g.bank[r] > 0 ? '' : ' (bank is out)'}</button>`).join('');
         break;
