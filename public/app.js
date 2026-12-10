@@ -1140,7 +1140,8 @@
     $('confirm-yes').onclick = () => {
       if (Date.now() - shownAt < 350) return; // ignore a ghost click from the tap that opened it
       hideConfirm(); st.sel = null;
-      if (['road', 'settlement', 'city', 'ship', 'moveTo'].includes(st.mode)) st.mode = null; // one build per pick; tap Build again for more
+      if (['settlement', 'city', 'ship', 'moveTo'].includes(st.mode)) st.mode = null; // one build per pick; tap Build again for more
+      // Roads: stay in road mode so you can keep chaining roads (along the coast too) without reopening Build.
       fn();
     };
   }
@@ -1157,6 +1158,8 @@
       else if (g.step === 'robber') st.mode = 'robber';
       else if (g.step === 'roadBuilding') st.mode = 'freeRoad';
       else if (!['road', 'settlement', 'city', 'ship', 'moveFrom', 'moveTo'].includes(st.mode)) st.mode = null;
+      // No road left to place (out of wood + brick, or no open edge): leave road mode.
+      if (st.mode === 'road' && g.step === 'main' && !((g.legal && g.legal.roads) || []).length) st.mode = null;
     } else st.mode = null;
     if (!st.sel) hideConfirm();
     // flash rolled tiles
@@ -1212,8 +1215,8 @@
         roll: 'Your turn: roll the dice.',
         robber: 'Move the bandit: tap a tile.',
         discard: 'Waiting for discards…',
-        roadBuilding: `Place ${g.freeRoads} free road${g.freeRoads > 1 ? 's' : ''}.`,
-        main: st.mode === 'ship' ? 'Tap a glowing sea edge to build a boat.' : st.mode === 'moveFrom' ? 'Tap the boat you want to move.' : st.mode === 'moveTo' ? 'Tap where the boat should go.' : st.mode === 'road' ? 'Tap a glowing edge to build a road.' : st.mode === 'settlement' ? 'Tap a glowing corner to build a settlement.' : st.mode === 'city' ? 'Tap one of your settlements to make it a city.' : g.pair ? 'Partner turn: build, buy, or bank trade.' : 'Build, trade, or end your turn.',
+        roadBuilding: `Place ${g.freeRoads} free road${g.freeRoads > 1 ? 's' : ''}: tap a glowing edge next to your road or house.`,
+        main: st.mode === 'ship' ? 'Tap a glowing sea edge to build a boat.' : st.mode === 'moveFrom' ? 'Tap the boat you want to move.' : st.mode === 'moveTo' ? 'Tap where the boat should go.' : st.mode === 'road' ? 'Tap a glowing edge next to your road or house. The coast counts too.' : st.mode === 'settlement' ? 'Tap a glowing corner to build a settlement.' : st.mode === 'city' ? 'Tap one of your settlements to make it a city.' : g.pair ? 'Partner turn: build, buy, or bank trade.' : 'Build, trade, or end your turn.',
       })[g.step];
     } else {
       const who = pname(g.current);
@@ -1255,6 +1258,7 @@
       case 'robber': return 'Seven! Tap a tile to move the bandit there. It stops making cards and you steal one.';
       case 'roadBuilding': return `Place ${g.freeRoads} free road${g.freeRoads > 1 ? 's' : ''}.`;
       case 'main': {
+        if (st.mode === 'road') return 'Tap a glowing edge next to your road or house. Roads can go along the coast too.';
         if (st.mode) return 'Tap a glowing spot, then confirm.';
         if (g.pair) return `Partner turn (after ${who(g.pair.of)}): build, buy a card, play one card, or trade with the bank. No roll and no player trades. Then End turn.`;
         if ((L.cities || []).length) return 'You can build a city (worth 2 points). Tap Build.';
@@ -1552,10 +1556,11 @@
 <li><b>Roll:</b> every tile with that number pays its resource to each touching settlement (1) or city (2).</li>
 <li><b>Seven:</b> anyone holding more than 7 cards discards half. Then move the 🤠 bandit: that tile stops paying and you steal a card from a neighbor.</li>
 <li><b>Build:</b> Road ${costText(COST.road)} · Settlement ${costText(COST.settlement)} (1 pt) · City ${costText(COST.city)} (2 pts) · Card ${costText(COST.dev)}</li>
+<li><b>Roads</b> go between tiles or along the coast (never out in the water). A road must touch your own road, house or city, and can’t go through someone else’s house or city.</li>
 <li>Settlements need your road and can’t sit right next to another building.</li>
 <li><b>Trade:</b> 4-for-1 with the bank, better at harbors you settle on (3:1 or 2:1), or offer trades to other players on your turn.</li>
 <li><b>Cards:</b> Knights, Road Building, Year of Plenty, Monopoly, and hidden ⭐ points. One card per turn, not the turn you buy it.</li>
-<li><b>Bonuses:</b> Longest Road (5+ in a row) and Largest Army (3+ knights) are worth 2 points each.</li></ol>
+<li><b>Bonuses:</b> Longest Road (5+ in a row) and Largest Army (3+ knights) are worth 2 points each. A rival house or city in the middle of your road cuts it.</li></ol>
 <p class="note">Pinch or use + / − to zoom the board. Drag to move it.</p>`;
         break;
       case 'settings': {

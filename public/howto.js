@@ -60,7 +60,7 @@
         ${[0, 1, 2, 3].map(i => `${house(48 + i * 82, 62, [C.red, C.blue, '#fff000', '#8a4fd8'][i], 1.15)}${tx(48 + i * 82, 100, i + 1, 18, 900)}`).join('')}
         ${[3, 2, 1, 0].map((c, i) => `${house(48 + i * 82, 148, [C.red, C.blue, '#fff000', '#8a4fd8'][c], 1.0)}${tx(48 + i * 82, 182, c + 1, 16, 900)}`).join('')}
         ${arrow(300, 62, 322, 62, C.ink, 3)}${arrow(22, 148, 8, 148, C.ink, 3)}`),
-      text: ['Before the first roll, everyone places <b>2 settlements and 2 roads</b> for free. Go around once, then back the other way.', 'Your <b>second</b> settlement gives you starting cards: one for each tile it touches. So pick spots next to lots of different resources.'],
+      text: ['Before the first roll, everyone places <b>2 settlements and 2 roads</b> for free. Go around once, then back the other way. Each road goes right next to the settlement you just placed.', 'Your <b>second</b> settlement gives you starting cards: one for each tile it touches. So pick spots next to lots of different resources.'],
     },
     {
       title: 'The island', color: '#ffe9b8',
@@ -149,7 +149,7 @@
         ${ghost(160, 120, 215, 90, C.green)}${mark(190, 72, true)}${tx(190, 50, 'touches my road', 13, 800, C.green)}
         ${ghost(240, 130, 295, 102, C.warn)}${mark(268, 156, false)}${tx(268, 190, 'floating', 13, 800, C.warn)}
         ${house(50, 116, C.red, 1.3)}`),
-      text: ['Roads grow outward from your settlements and from your other roads. A road has to <b>touch something of yours</b>.', 'Roads open up new places to settle and can earn a bonus for the longest chain.'],
+      text: ['Roads go on the lines between tiles, <b>along the coast too</b>, but never out in the water. Each road has to <b>touch your own road, house or city</b>.', 'You can’t build a road <b>through someone else’s house or city</b>. Roads open up new places to settle and can earn Longest Road.'],
     },
     {
       title: 'Rolling a 7: the bandit', color: '#f0e3f7',
@@ -213,7 +213,7 @@
         o += hat(70, 208, 1.2) + hat(170, 208, 1.2) + hat(270, 208, 1.2) + tx(170, 244, '3 or more Knights played', 13.5, 600, '#6b5a40');
         return o;
       })()),
-      text: ['Build the <b>longest unbroken road</b> (at least 5) to take Longest Road. Play the <b>most Knights</b> (at least 3) to take Largest Army.', 'Each bonus is worth <b>2 points</b>, but someone else can steal it by beating you. A rival settlement in the middle of your road can cut it.'],
+      text: ['Build the <b>longest unbroken road</b> (at least 5) to take Longest Road. Play the <b>most Knights</b> (at least 3) to take Largest Army.', 'Each bonus is worth <b>2 points</b>, but someone else can steal it by beating you. A rival house or city in the middle of your road <b>cuts it in two</b>. Ties: the holder keeps it; if two others tie, nobody gets it.'],
     },
     {
       title: 'Speed Mode', color: '#e3f4ea',
