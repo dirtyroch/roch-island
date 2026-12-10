@@ -377,7 +377,7 @@ function createGameServer(opts = {}) {
       room.speedMode = m;
       broadcast(room);
     });
-    // Room chat: seated humans only, kid-safe text, rate limited. Reactions are a short fixed list.
+    // Room chat: seated humans only, links and personal details masked (no word filter), rate limited. Reactions are a short fixed list.
     socket.on('chat', (d = {}) => {
       if (!room) return;
       const seat = seatOf(room, pid);

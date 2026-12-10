@@ -19,14 +19,23 @@ test('chat text: trimmed, max 120 chars, control characters removed', () => {
   assert.equal(CHAT.clean(null), '');
 });
 
-test('chat filter: bad words, leetspeak, spaced-out letters, links and phone numbers are masked; normal words stay', () => {
+test('chat mask: links, emails and phone numbers are masked; every word (profanity included) passes through unchanged', () => {
   const m = CHAT.mask;
-  for (const bad of ['what the fuck', 'sh1t', 'f u c k', 'fuuuuck', 'you b1tch', 'a$$hole', 'DAMN', 'go to www.example.com', 'mail me at kid@example.com', 'call 555-123-4567', 'https://x.io/a']) {
-    const out = m(bad);
-    assert.ok(out.includes('*'), `${bad} -> ${out}`);
-    assert.ok(!/fuck|shit|bitch|damn|example|555/i.test(out.replace(/\s/g, '')), `${bad} still readable: ${out}`);
+  for (const contact of ['go to www.example.com', 'mail me at kid@example.com', 'call 555-123-4567', 'https://x.io/a']) {
+    const out = m(contact);
+    assert.ok(out.includes('*'), `${contact} -> ${out}`);
+    assert.ok(!/example|555/i.test(out.replace(/\s/g, '')), `${contact} still readable: ${out}`);
   }
+  for (const word of ['what the fuck', 'sh1t', 'f u c k', 'fuuuuck', 'you b1tch', 'a$$hole', 'DAMN', 'nigga', 'ass', 'hell yeah']) assert.equal(m(word), word, word);
   for (const ok of ['hello friend', 'Class assignment', 'pass the salt', 'good game!', 'I need 3 ore for a city', 'assassin', 'Hell yeah, nice build', 'roll a 6!', 'Scunthorpe']) assert.equal(m(ok), ok, ok);
+});
+
+test('chat: a profane word passes through unchanged, a phone number still gets masked', () => {
+  assert.equal(CHAT.mask('this game is shit lol'), 'this game is shit lol');
+  const out = CHAT.mask('call me at 555-123-4567 shit');
+  assert.ok(!out.includes('555'), out);
+  assert.ok(out.includes('***'), out);
+  assert.ok(out.endsWith(' shit'), out);
 });
 
 test('chat lines: reactions come from a fixed list; bots and empty text never chat', () => {
@@ -80,7 +89,7 @@ async function room3() {
   return { srv, url, host, sis, other, code, room: srv.rooms.get(code) };
 }
 
-test('chat relay: players in the room get color + name + text; other rooms and strangers do not; filter and limits apply', async () => {
+test('chat relay: players in the room get color + name + text; other rooms and strangers do not; link masking and limits apply', async () => {
   const R = await room3();
   try {
     R.host.s.emit('chat', { text: 'good luck everyone' });
@@ -90,11 +99,12 @@ test('chat relay: players in the room get color + name + text; other rooms and s
     assert.equal(l.color, R.host.last.room.seats[0].color);
     await wait(100);
     assert.equal(R.other.chat.length, 0, 'another room never sees it');
-    // filtered on the server, not just the client
+    // links are masked on the server, not just the client; words are not blocked
     await wait(750);
     R.sis.s.emit('chat', { text: 'this is sh1t www.bad.com' });
     await until(() => R.host.chat.length === 2, 3000, 'filtered');
-    assert.ok(!/sh1t|bad\.com/.test(R.host.chat[1].text), R.host.chat[1].text);
+    assert.ok(R.host.chat[1].text.startsWith('this is sh1t '), R.host.chat[1].text);
+    assert.ok(!/bad\.com/.test(R.host.chat[1].text), R.host.chat[1].text);
     // too long is cut
     await wait(750);
     R.sis.s.emit('chat', { text: 'z'.repeat(400) });
