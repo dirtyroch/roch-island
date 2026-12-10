@@ -1190,6 +1190,15 @@
     if (!s || !last || s.t !== last.t || !me() || !s.res) return null;
     return s.to === me().seat ? `You stole {{${s.res}}} ${A.RES_NAME[s.res]} from ${G().players[s.from].name}.` : `${G().players[s.to].name} stole your {{${s.res}}} ${A.RES_NAME[s.res]}.`;
   }
+  // Harbor Boss house rule: the player with the most harbor points shows an ⚓ badge, styled like the
+  // Longest Road / Largest Army badges. The badge itself has no count (neither do those), so the
+  // harbor point count goes in its tooltip and in the player's sheet.
+  function harborBossOn(g) { return !!(g && g.rules && g.rules.harborBoss); }
+  function harborBossBadge(g, i) {
+    if (!harborBossOn(g) || !g.harborBoss || g.harborBoss.owner !== i) return '';
+    const n = g.harborBoss.pts || (g.harborPts && g.harborPts[i]) || 0;
+    return `<i class="hb-badge" title="Harbor Boss (${n} harbor point${n === 1 ? '' : 's'})">⚓</i>`;
+  }
   function renderPlayers() {
     const g = G();
     $('players').classList.toggle('many', g.players.length >= 5);
@@ -1200,7 +1209,7 @@
       return `<button class="pchip${cur ? ' cur' : ''}${away ? ' away' : ''}" data-seat="${i}" style="${pcStyle(p.color, 0.22)}">` +
         `<span class="prow">${avatarHTML(p.avatar, p.color, 'xs')}<span class="pname">${esc(p.bot ? p.name.replace(/^Bot /, '') : p.name)}${away ? ' 📵' : ''}${seat.auto && !p.bot ? ' 🤖' : ''}</span></span>` +
         `<span class="pstats"><b>⭐${p.vp}</b> 🎴${p.cards} 🃏${p.devCount}${p.knights ? ' 🤠' + p.knights : ''}${g.fish ? ' 🐟' + g.fish[i] : ''}${g.coins ? ' 🪙' + g.coins[i] : ''}${g.richest === i ? ' 👑' : ''}${g.boot === i ? ' 👢' : ''}</span>` +
-        `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}</span>${gainBadge(i)}</button>`;
+        `<span class="badges">${g.longestRoad.owner === i ? '<i title="Longest Road">🛣️</i>' : ''}${g.largestArmy.owner === i ? '<i title="Largest Army">🛡️</i>' : ''}${harborBossBadge(g, i)}</span>${gainBadge(i)}</button>`;
     }).join(''))) return;
     $('players').querySelectorAll('.pchip').forEach(b => { b.onclick = () => openSheet('player', { seat: Number(b.dataset.seat) }); });
   }
@@ -1690,7 +1699,7 @@
       case 'player': {
         const p = g.players[d.seat], seat = st.room.seats[d.seat] || {};
         const host = st.room.hostId === pid;
-        h = `${close}<h3 style="color:${p.color}">${esc(p.name)}</h3><p>⭐ ${p.vp} points${d.seat === (m && m.seat) ? ' (counting your hidden cards)' : ''} · 🎴 ${p.cards} cards · 🃏 ${p.devCount} dev cards · 🤠 ${p.knights} knights · 🛤️ road ${g.roadLens[d.seat]}</p>` +
+        h = `${close}<h3 style="color:${p.color}">${esc(p.name)}</h3><p>⭐ ${p.vp} points${d.seat === (m && m.seat) ? ' (counting your hidden cards)' : ''} · 🎴 ${p.cards} cards · 🃏 ${p.devCount} dev cards · 🤠 ${p.knights} knights · 🛤️ road ${g.roadLens[d.seat]}${harborBossOn(g) ? ` · ⚓ ${((g.harborPts || [])[d.seat]) || 0} harbor point${(((g.harborPts || [])[d.seat]) || 0) === 1 ? '' : 's'}${g.harborBoss && g.harborBoss.owner === d.seat ? ' (Harbor Boss)' : ''}` : ''}</p>` +
           `<p class="note">Pieces left: ${p.pieces.roads} roads, ${p.pieces.settlements} settlements, ${p.pieces.cities} cities</p>`;
         if (host && !seat.bot && !seat.connected && !seat.auto && g.phase !== 'over') h += `<button class="big" id="pl-cover">Let a bot play for ${esc(p.name)} until they’re back</button>`;
         break;
