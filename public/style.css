@@ -670,3 +670,10 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
   #home, #lobby { padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
 }
 #home, #lobby { padding-top: calc(20px + var(--safe-t)); }
+
+/* Build rows you can't afford: greyed out, still readable, missing resources in soft red */
+.buildopt.short:disabled { opacity: 1; background: #ecebe8; border: 2px solid #b9b6b0; color: #7d7a75; }
+.buildopt.short .bl { opacity: .85; }
+.buildopt.short .bc { opacity: .4; filter: grayscale(1); }
+.buildopt.short small { color: #c0564a; opacity: 1; font-weight: 700; }
+.buildopt.short.deck-empty { background: #f8d8d2; }

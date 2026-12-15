@@ -681,6 +681,7 @@
   const me = () => G() && G().me;
   const myTurn = () => G() && me() && G().current === me().seat && G().phase !== 'over';
   const has = (cost) => me() && Object.entries(cost).every(([r, n]) => me().hand[r] >= n);
+  const needText = (cost) => { const m = me(); if (!m) return ''; const miss = Object.entries(cost).filter(([r, n]) => m.hand[r] < n).map(([r, n]) => `${n - m.hand[r]} more ${r}`); return miss.length ? 'Need ' + miss.join(', ') : ''; };
   const pname = (seat) => { const p = G().players[seat]; return p ? esc(p.name) : '?'; };
   const bundleText = (b) => RES.filter(r => b[r]).map(r => `${b[r]} {{${r}}}`).join(' ');
   const act = (a) => socket.emit('act', a);
@@ -1625,7 +1626,7 @@
         break;
       case 'build': {
         const L = g.legal || {};
-        const opt = (id, label, cost, ok, note, cls) => `<button class="buildopt${cls ? ' ' + cls : ''}" id="${id}"${ok ? '' : ' disabled'}><span class="bl">${label}</span><span class="bc">${costText(cost)}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+        const opt = (id, label, cost, ok, note, cls) => { const short = Object.keys(cost).length && !has(cost) && cls !== 'deck-empty'; if (short) { note = needText(cost); cls = ((cls || '') + ' short').trim(); } return `<button class="buildopt${cls ? ' ' + cls : ''}" id="${id}"${ok ? '' : ' disabled'}><span class="bl">${label}</span><span class="bc">${costText(cost)}</span>${note ? `<small>${note}</small>` : ''}</button>`; };
         const devCls = !g.devLeft ? 'deck-empty' : g.devLeft <= 3 ? 'deck-low' : '';
         const devNote = !g.devLeft ? 'Deck empty — no more left' : !has(COST.dev) ? 'Need sheep, wheat and ore' : g.devLeft <= 3 ? `Only ${g.devLeft} left in the deck` : `${g.devLeft} left in the deck`;
         h = `${close}<h3>Build</h3>` +
