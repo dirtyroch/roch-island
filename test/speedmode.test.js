@@ -76,13 +76,13 @@ test('clock: a 7 pauses the turn clock; discard and bandit get their own short c
   assert.equal(m.step, 'discard');
   const d = SM.sync(r, 10000);
   assert.equal(d.kind, 'discard');
-  assert.equal(d.endsAt, 10000 + 20000);
+  assert.equal(d.endsAt, 10000 + 35000);
   assert.equal(t.remaining, 50000, 'turn clock paused with 50s left');
   E.apply(m, 1, { type: 'discard', cards: decide(m, 1).cards });
   assert.equal(m.step, 'robber');
   const rb = SM.sync(r, 12000);
   assert.equal(rb.kind, 'robber');
-  assert.equal(rb.endsAt, 12000 + 20000, 'the bandit gets its own clock');
+  assert.equal(rb.endsAt, 12000 + 35000, 'the bandit gets its own clock');
   E.apply(m, 0, decide(m, 0));
   assert.equal(m.step, 'main');
   const back = SM.sync(r, 15000);

@@ -479,7 +479,7 @@
 
   // ---------- Speed Mode: lobby picker + server countdown ----------
   const SM_LABEL = { off: 'Off', '60': '60 sec', '120': '2 min', '300': '5 min' };
-  const SM_LIMITS = { '60': { partner: 30, discard: 20, robber: 20 }, '120': { partner: 60, discard: 30, robber: 30 }, '300': { partner: 150, discard: 45, robber: 45 } };
+  const SM_LIMITS = { '60': { partner: 30, discard: 35, robber: 35 }, '120': { partner: 60, discard: 45, robber: 45 }, '300': { partner: 150, discard: 60, robber: 60 } };
   function fmtClock(sec) { sec = Math.max(0, sec); const m = Math.floor(sec / 60), r = sec % 60; return `${m}:${String(r).padStart(2, '0')}`; }
   function fmtLimit(sec) { return sec >= 60 ? `${sec % 60 ? fmtClock(sec) : sec / 60 + ' min'}` : `${sec} sec`; }
   function renderSpeedModeLobby() {
@@ -800,7 +800,7 @@
       const grabbing = st.stealAnim && st.stealAnim.until > Date.now();
       const delay = grabbing ? Math.min(0, st.stealAnim.start - Date.now()) : 0;
       const grab = grabbing ? ` class="bandit-grab" style="--grab-ms:${st.stealAnim.grabMs}ms;animation-delay:${delay}ms"` : '';
-      out += `<g${grab}>` + A.bandit(c.x * S, c.y * S - 4 + (g.board.hexes[g.robber].num ? -36 : 0)) + '</g>'; }
+      out += `<g${grab}>` + (g.board.hexes[g.robber].num ? `<g transform="translate(${c.x * S + 57},${c.y * S + 4}) scale(0.85)">${A.bandit(0, 0)}</g>` : A.bandit(c.x * S, c.y * S - 4)) + '</g>'; }
     // pirate (Island Hopper)
     if (isles && g.pirate !== null && g.pirate !== undefined) { const c = geo.hexes[g.pirate]; out += pirateMark(c.x * S, c.y * S); }
     // highlights
@@ -1532,6 +1532,19 @@
     return `<div class="steppers">${RES.map(r => `<div class="stp">${A.mark(r, 26)}` +
       `<button data-s="${name}" data-r="${r}" data-d="-1" aria-label="less ${r}">−</button><b>${b[r]}</b><button data-s="${name}" data-r="${r}" data-d="1" aria-label="more ${r}"${max && b[r] >= max[r] ? ' disabled' : ''}>+</button></div>`).join('')}</div>`;
   }
+  // Forced discard: each resource shows how many you hold, how many are left after your picks, and +/- to pick.
+  function discardPicker(b, hand) {
+    const hd = hand || zero();
+    return `<div class="steppers dc-pick">${RES.map(r => {
+      const have = hd[r] || 0, left = Math.max(0, have - b[r]);
+      return `<div class="stp${have ? '' : ' none'}${b[r] ? ' picked' : ''}" data-res="${r}">${A.mark(r, 26)}` +
+        `<span class="dc-have" aria-label="you have ${have} ${r}">Have <b>${have}</b></span>` +
+        `<button data-s="cards" data-r="${r}" data-d="-1" aria-label="discard one fewer ${r}"${b[r] <= 0 ? ' disabled' : ''}>−</button>` +
+        `<b class="dc-n" aria-label="${b[r]} ${r} to discard">${b[r]}</b>` +
+        `<button data-s="cards" data-r="${r}" data-d="1" aria-label="discard one more ${r}"${b[r] >= have ? ' disabled' : ''}>+</button>` +
+        `<span class="dc-left">${b[r] ? `${left} left` : '&nbsp;'}</span></div>`;
+    }).join('')}</div>`;
+  }
   function wireSteppers(el) {
     el.querySelectorAll('[data-s]').forEach(b => {
       b.onclick = () => {
@@ -1678,7 +1691,7 @@
       }
       case 'discard': {
         const total = RES.reduce((s, r) => s + d.cards[r], 0);
-        h = `<h3>Seven! Discard ${d.need} cards</h3><p class="note">You have more than 7. Pick ${d.need} to give back (${total}/${d.need}).</p>` + stepper('cards', d.cards, m.hand) +
+        h = `<h3>Seven! Discard ${d.need} cards</h3><p class="note">You have more than 7. Pick ${d.need} to give back.</p>` + `<p class="dc-status${total === d.need ? ' done' : ''}" id="dc-status" aria-live="polite">Discard ${total} of ${d.need}</p>` + discardPicker(d.cards, m.hand) +
           `<button class="big primary" id="dc-go"${total === d.need ? '' : ' disabled'}>Discard</button>`;
         break;
       }

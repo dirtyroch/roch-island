@@ -677,3 +677,17 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 .buildopt.short .bc { opacity: .4; filter: grayscale(1); }
 .buildopt.short small { color: #c0564a; opacity: 1; font-weight: 700; }
 .buildopt.short.deck-empty { background: #f8d8d2; }
+
+/* forced discard: show your hand inside the sheet (the hand bar is hidden behind it on phones) */
+.dc-status { display: inline-block; margin: 0 0 10px; padding: 5px 12px; border-radius: 999px; background: #fff; font-weight: 800; font-size: 1rem; color: var(--ink, #22303a); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+.dc-status.done { background: var(--ok, #3c9a5f); color: #fff; }
+.dc-pick .stp { padding: 6px 2px 5px; gap: 3px; }
+.dc-pick .dc-have { font-size: .78rem; font-weight: 700; color: #4d5d67; white-space: nowrap; line-height: 1.2; }
+.dc-pick .dc-have b { font-size: .95rem; color: #22303a; }
+.dc-pick .dc-n { min-height: 1.3em; }
+.dc-pick .dc-left { font-size: .7rem; font-weight: 700; color: #c0564a; line-height: 1.1; white-space: nowrap; }
+.dc-pick .stp.picked { outline: 2px solid #e0a33a; outline-offset: -2px; }
+.dc-pick .stp.none { opacity: .55; }
+.dc-pick .stp button { width: min(46px, 100%); }
+.dc-pick .stp button:disabled { opacity: .35; }
+@media (max-height: 420px) { .dc-pick .stp { padding: 4px 2px; } }
