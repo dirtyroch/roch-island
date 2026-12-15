@@ -645,3 +645,28 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
   #lobby.many .gx-lines li:nth-child(n+2) { display: none; }
   #lobby.many .gx-rules { display: none; }
 }
+
+/* App (PWA) extras: install button, iOS hint, update toast, offline notice, landscape notch padding */
+.pwa-install { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0; }
+.pwa-install-btn { min-height: 42px; padding: 0 16px; font-size: .95rem; background: rgba(255,255,255,.16); color: #fff; box-shadow: none; border: 2px solid rgba(255,255,255,.55); border-radius: 999px; }
+.pwa-install-x { min-height: 36px; min-width: 36px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.18); color: #fff; box-shadow: none; font-size: .9rem; }
+.pwa-update { position: fixed; left: 50%; bottom: calc(16px + var(--safe-b)); transform: translate(-50%, 160%); z-index: 60; display: flex; align-items: center; gap: 8px;
+  background: #fff8ec; color: #22303a; font-weight: 700; padding: 10px 8px 10px 16px; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.3); transition: transform .25s; cursor: pointer; max-width: 94vw; white-space: nowrap; font-size: .92rem; }
+.pwa-update.show { transform: translate(-50%, 0); }
+.pwa-update-x { min-height: 32px; min-width: 32px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.08); box-shadow: none; }
+.pwa-ios-hint { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center;
+  padding: 16px calc(16px + env(safe-area-inset-right, 0px)) calc(16px + var(--safe-b)) calc(16px + env(safe-area-inset-left, 0px)); }
+.pwa-ios-card { width: 100%; max-width: 380px; background: #fff8ec; color: #22303a; border-radius: 20px; padding: 18px 18px 14px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.pwa-ios-card img { border-radius: 14px; display: block; margin: 0 auto 8px; }
+.pwa-ios-card b { font-size: 1.15rem; }
+.pwa-ios-card p { margin: 8px 0 14px; line-height: 1.5; }
+.pwa-ios-card p b { font-size: 1rem; }
+.pwa-ios-card svg { vertical-align: -5px; }
+.pwa-ios-card button { width: 100%; min-height: 48px; }
+.pwa-offline { position: fixed; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); z-index: 65; background: #22303a; color: #fff; font-weight: 700;
+  padding: 8px 14px; border-radius: 999px; font-size: .9rem; box-shadow: 0 6px 18px rgba(0,0,0,.3); max-width: 94vw; text-align: center; }
+@media (orientation: landscape) {
+  #game { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  #home, #lobby { padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
+}
+#home, #lobby { padding-top: calc(20px + var(--safe-t)); }

@@ -39,6 +39,9 @@ function createGameServer(opts = {}) {
   app.use('/audio', express.static(path.join(__dirname, 'public', 'audio'), { maxAge: '7d' }));
   app.use('/emoji', express.static(path.join(__dirname, 'public', 'emoji'), { maxAge: '7d' }));
   app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '7d' }));
+  // Service worker and manifest: always revalidate so app updates are picked up promptly.
+  app.get('/sw.js', (_req, res) => res.set('Cache-Control', 'no-cache').type('application/javascript').sendFile(path.join(__dirname, 'public', 'sw.js')));
+  app.get('/manifest.webmanifest', (_req, res) => res.set('Cache-Control', 'no-cache').type('application/manifest+json').sendFile(path.join(__dirname, 'public', 'manifest.webmanifest')));
   app.get('/seat-colors.js', (_req, res) => res.type('application/javascript').send(browserScript()));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
   app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true, rooms: rooms.size }));

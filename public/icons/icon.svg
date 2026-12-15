@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+  <radialGradient id="sea" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#3a9cc0"/><stop offset="1" stop-color="#1d5f80"/></radialGradient>
+  <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd76a"/><stop offset="1" stop-color="#f2a93b"/></linearGradient>
+</defs>
+<rect width="512" height="512" fill="url(#sea)"/>
+<circle cx="366" cy="140" r="62" fill="url(#sun)" opacity=".95"/>
+<g fill="none" stroke="#bfe6f2" stroke-width="7" stroke-linecap="round" opacity=".55">
+  <path d="M60 400 q22 -16 44 0 t44 0 t44 0"/>
+  <path d="M330 420 q22 -16 44 0 t44 0 t44 0"/>
+  <path d="M40 150 q18 -13 36 0 t36 0"/>
+</g>
+<ellipse cx="256" cy="372" rx="196" ry="40" fill="#f3e2b3"/>
+<ellipse cx="256" cy="366" rx="176" ry="32" fill="#f6ecd2"/>
+<g stroke="#f6e6bd" stroke-width="9" stroke-linejoin="round">
+  <polygon points="256,150 321.5,187.8 321.5,263.4 256,301.2 190.5,263.4 190.5,187.8" fill="#e8b74a"/>
+  <polygon points="321.5,187.8 387,225.6 387,301.2 321.5,339 256,301.2 256,225.6" fill="#93c256"/>
+  <polygon points="190.5,187.8 256,225.6 256,301.2 190.5,339 125,301.2 125,225.6" fill="#3c7a3a"/>
+  <polygon points="256,225.6 321.5,263.4 321.5,339 256,376.8 190.5,339 190.5,263.4" fill="#c2623c"/>
+</g>
+<g transform="translate(256,222) scale(2.1)"><rect x="-3" y="10" width="6" height="9" fill="#5b3a1e"/><path d="M0,-22 L13,0 L6,0 L16,13 L-16,13 L-6,0 L-13,0 Z" fill="#1f4f26" stroke="#173d1d" stroke-width="1.5"/></g>
+<g transform="translate(256,318) scale(1.9)"><path d="M-14,13 L-14,-4 L0,-17 L14,-4 L14,13 Z" fill="#c21828" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round"/><rect x="-4" y="2" width="8" height="11" fill="#1b1b1b" opacity=".35"/></g>
+</svg>
