@@ -8,6 +8,7 @@
   else root.IdleAlert = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const IDLE_MS = 5000;
+  const MAIN_IDLE_MS = 10000;
   const REPEAT_MS = 2000;
 
   // Which action this screen is being asked to take right now, or null when nothing is required of it.
@@ -90,7 +91,10 @@
       deactivate();
       key = k;
       cancelled = false;
-      if (key) { startedAt = now(); idleTimer = setT(activate, IDLE_MS); }
+      if (key) {
+        const delay = s.game && s.game.step === 'main' ? MAIN_IDLE_MS : IDLE_MS;
+        startedAt = now(); idleTimer = setT(activate, delay);
+      }
     }
 
     // Any player interaction: cancel the pending timer or stop a running alert for this action.
@@ -112,5 +116,5 @@
     };
   }
 
-  return { IDLE_MS, REPEAT_MS, actionKey, create };
+  return { IDLE_MS, MAIN_IDLE_MS, REPEAT_MS, actionKey, create };
 });

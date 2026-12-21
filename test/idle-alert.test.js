@@ -133,3 +133,16 @@ test('timer: turn ending or game over stops a running alert', () => {
   h.advance(9000);
   assert.equal(h.on(), false);
 });
+
+test('timer: post-roll main step waits 10s instead of 5s', () => {
+  const h = harness();
+  h.set({ room: room(), game: game({ step: 'roll' }) });
+  h.fire('pointerdown');
+  h.set({ room: room(), game: game({ step: 'main' }) });
+  h.advance(5200);
+  assert.equal(h.on(), false, 'still quiet past 5s after rolling');
+  h.advance(4700);
+  assert.equal(h.on(), false, 'still quiet at 9.9s');
+  h.advance(200);
+  assert.equal(h.on(), true, 'fires at 10s');
+});
