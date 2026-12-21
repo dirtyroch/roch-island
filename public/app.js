@@ -1043,8 +1043,16 @@
   }
   const ptrs = new Map();
   let gesture = null;
+  function clearPtrs() { ptrs.clear(); gesture = null; }
+  function pruneStalePtrs(now, e) {
+    // A mouse never has multiple pointers, and an orphaned touch older than 8s without movement was dropped by the OS.
+    if (e.pointerType === 'mouse') { ptrs.clear(); return; }
+    for (const [id, q] of ptrs) if (now - q.t > 8000) ptrs.delete(id);
+  }
   svg.addEventListener('pointerdown', (e) => {
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = Date.now();
+    pruneStalePtrs(now, e);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: now });
     if (ptrs.size === 1) gesture = { moved: 0, target: e.target.closest('[data-k]'), multi: false };
     else if (gesture) gesture.multi = true;
   });
@@ -1067,7 +1075,7 @@
       st.vb.x -= (m1.x - m0.x) * k2; st.vb.y -= (m1.y - m0.y) * k2; clampVB(); applyVB();
       if (gesture) gesture.multi = true;
     }
-    p.x = e.clientX; p.y = e.clientY;
+    p.x = e.clientX; p.y = e.clientY; p.t = Date.now();
   });
   function endPtr(e) {
     if (!ptrs.has(e.pointerId)) return;
@@ -1077,10 +1085,16 @@
       gesture = null;
     }
   }
-  svg.addEventListener('pointerup', endPtr);
+  function cancelPtr(e) {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size === 0) gesture = null;
+  }
+  window.addEventListener('pointerup', endPtr);
+  window.addEventListener('pointercancel', cancelPtr);
+  window.addEventListener('blur', clearPtrs);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearPtrs(); });
   // Stop the browser's follow-up "click" after a board tap from landing on a sheet or confirm bar we just opened.
   svg.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-  svg.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); gesture = null; });
   svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
   const centerZoom = (f) => { const r = svg.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); };
   $('z-in').onclick = () => centerZoom(1.35);
