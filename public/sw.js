@@ -4,13 +4,13 @@
    - Static assets (js, css, fonts, icons, emoji, audio): stale-while-revalidate.
    - NEVER touches socket.io traffic (/socket.io/), API/server routes (/healthz, /health, /qr/, /geo.json),
      non-GET requests, or other origins. Those always go straight to the network. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'roch-island-' + VERSION;
 const OFFLINE = '/offline.html';
 const SHELL = [
   '/', '/index.html', OFFLINE, '/manifest.webmanifest',
   '/style.css', '/app.js', '/pwa.js', '/art.js', '/waves.js', '/howto.js', '/audio.js',
-  '/audio-map.js', '/sidebox.js', '/emoji.js', '/seat-colors.js', '/favicon.svg',
+  '/audio-map.js', '/idle-alert.js', '/sidebox.js', '/emoji.js', '/seat-colors.js', '/favicon.svg',
   '/fonts/inter-latin-wght-normal.woff2', '/fonts/inter-latin-ext-wght-normal.woff2',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png',
 ];

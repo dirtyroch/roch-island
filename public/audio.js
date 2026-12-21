@@ -108,6 +108,22 @@
 
     function playPlan(items) { for (const it of items || []) play(it.sound, it.vol, it.at); }
 
+    // Like play(), but returns a handle whose stop() cuts the sound off right away (the idle-turn alert).
+    // Goes through the same effects gain and master output, so Mute / Sound effects off silence it.
+    function playHandle(name, vol) {
+      try {
+        if (!settings.sfx || !ctx) { stats.skipped++; return null; }
+        const buf = buffers.get(name);
+        if (!buf) { stats.skipped++; return null; }
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const g = ctx.createGain(); g.gain.value = vol === undefined ? 1 : vol;
+        src.connect(g); g.connect(master);
+        src.start(0);
+        stats.played++; stats.by[name] = (stats.by[name] || 0) + 1;
+        return { stop() { try { src.stop(); } catch (e) { /* already ended */ } try { src.disconnect(); g.disconnect(); } catch (e) { /* ignore */ } } };
+      } catch (e) { stats.skipped++; return null; }
+    }
+
     function startMusic() {
       try {
         if (!settings.music || !ctx || musicSrc) return;
@@ -284,7 +300,7 @@
     function resume() { try { if (ctx && unlocked && ctx.state === 'suspended' && ctx.resume) { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) { /* ignore */ } }
 
     return {
-      settings, stats, unlock, preload, play, playPlan,
+      settings, stats, unlock, preload, play, playPlan, playHandle,
       setSfx, setMusic, setBgm, setVolume, setBgmVol, setMasterVol, setMute, setScene, suspend, resume,
       has: (n) => buffers.has(n), missing: () => [...failed], loaded: () => buffers.size,
       nowPlaying: () => (bgmCurrent && bgmCurrent.name) || null,

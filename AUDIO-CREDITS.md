@@ -3,7 +3,7 @@
 Every sound in `public/audio/` is made from **real recordings, composed sound effects, or real instrumental music released under CC0 (public domain)**.
 CC0 needs no attribution, but we credit everyone anyway. Nothing is synthesized: `tools/build-audio.py` only trims, fades,
 levels, layers, applies a simple tape-style pitch shift on a few bell/impact sounds, builds one seamless wave loop, and
-loudness-matches the music loops. The 26 effect/ambience files are about 300 KB (mono mp3, 40-64 kbps). The 8 music
+loudness-matches the music loops. The 27 effect/ambience files are about 300 KB (mono mp3, 40-64 kbps). The 8 music
 tracks are about 4.7 MB together (stereo mp3, 80 kbps). All audio stays under 5 MB.
 
 ## Sources (all CC0 1.0)
@@ -47,6 +47,7 @@ tracks are about 4.7 MB together (stereo mp3, 80 kbps). All audio stays under 5 
 | `trade_decline.mp3` | Someone declines your offer | Vehicle wood-bowl-put-wood-08 + Kenney impactSoft_medium_001 (pitched down) |
 | `bank_trade.mp3` | Trade with the bank or a harbor | Vehicle coins-shake-06, coinflip-02 |
 | `your_turn.mp3` | Chime when it becomes your turn | Kenney impactBell_heavy_003 pitched up (two notes) |
+| `turn_alert.mp3` | Idle-turn alert: repeats every 2s while the flashing blue frame shows, if you haven't touched anything in the first 5s of your turn (or setup placement, bandit move, or discard) | Kenney impactBell_heavy_000 + impactBell_heavy_003 (pitched up 19%), struck twice 0.23s apart (a loud ding-ding), compressed and loudness-raised to about -10.5 LUFS |
 | `achievement.mp3` | Longest Road / Largest Army taken | Fupi Win Jingle |
 | `victory.mp3` | Someone wins the game | cynicmusic Victory Fanfare Short |
 | `tap.mp3` | Button tap tick (very quiet) | Kenney UI click2 |

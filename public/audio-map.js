@@ -8,7 +8,7 @@
   const FILES = [
     'dice1', 'dice2', 'dice3', 'get_wood', 'get_sheep', 'get_wheat', 'get_brick', 'get_ore',
     'build_road', 'build_settlement', 'build_city', 'dev_buy', 'discard', 'bandit', 'knight', 'steal',
-    'trade_offer', 'trade_accept', 'trade_decline', 'bank_trade', 'your_turn', 'achievement', 'victory', 'tap', 'waves',
+    'trade_offer', 'trade_accept', 'trade_decline', 'bank_trade', 'your_turn', 'turn_alert', 'achievement', 'victory', 'tap', 'waves',
     'game_start',
   ];
   const LOBBY_MUSIC = ['music_inn', 'music_bard', 'music_market', 'music_feast'];

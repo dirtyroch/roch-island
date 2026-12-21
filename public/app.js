@@ -65,6 +65,7 @@
     if ((st.sheet === 'settings' || st.sheet === 'menu') && !st.noRefresh) { $('sheet')._html = null; refreshSheet(); }
   }
   // iOS/Safari only start audio from a real tap, so the first touch unlocks it
+  const idleAlert = window.IdleAlert.create({ document, audio, getState: () => ({ room: st.room, game: st.game }) });
   ['pointerdown', 'touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, () => audio.unlock(), { capture: true, passive: true }));
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.disabled && b.id !== 'snd-fab' && !b.classList.contains('snd-ui')) audio.play('tap', 0.8); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) audio.suspend(); else audio.resume(); });
@@ -138,7 +139,7 @@
   $('btn-help').onclick = () => openHowto();
   $('btn-bot').onclick = () => socket.emit('addBot');
   $('btn-start').onclick = () => socket.emit('start');
-  $('btn-leave').onclick = () => { evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; history.replaceState(null, '', '/'); show('home'); };
+  $('btn-leave').onclick = () => { evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; st.game = null; try { idleAlert.update(); } catch (e) { /* ignore */ } history.replaceState(null, '', '/'); show('home'); };
   $('btn-share').onclick = async () => {
     const url = `${location.origin}/r/${st.room.code}`;
     try { if (navigator.share) await navigator.share({ title: 'Roch Island', text: `Join my Roch Island game. Code ${st.room.code}`, url }); else { await navigator.clipboard.writeText(url); toast('Invite link copied.'); } } catch { /* cancelled */ }
@@ -158,7 +159,7 @@
     else if (d.room) { toast('Type your name and tap Join.'); setTimeout(() => $('name').focus(), 50); }
     show('home');
   });
-  socket.on('kicked', () => { store.set('code', null); st.room = null; show('home'); toast('You were removed from the room.', true); });
+  socket.on('kicked', () => { st.game = null; try { idleAlert.update(); } catch (e) { /* ignore */ } store.set('code', null); st.room = null; show('home'); toast('You were removed from the room.', true); });
   socket.on('oops', (d) => toast(d.msg, true));
   socket.on('disconnect', () => toast('Reconnecting…'));
   socket.on('state', (d) => {
@@ -181,10 +182,11 @@
     }
     if ((st.sheet === 'settings' || st.sheet === 'menu') && d.room && (prevSpeed !== d.room.speed || prevPaused !== !!d.room.paused)) { $('sheet')._html = null; refreshSheet(); }
     side.onState(d, prev);
-    if (!d.game) { renderLobby(); show('lobby'); return; }
+    if (!d.game) { renderLobby(); show('lobby'); try { idleAlert.update(); } catch (e) { /* ignore */ } return; }
     if (!prev || prev.turnNo !== d.game.turnNo || prev.step !== d.game.step) { st.mode = null; st.sel = null; }
     show('game');
     ensureGeo().then(() => renderGame(prev));
+    try { idleAlert.update(); } catch (e) { /* the alert must never break the game */ }
   });
   setInterval(() => { if (st.room) fetch('/healthz').catch(() => {}); }, 4 * 60 * 1000); // keep the free server awake mid-game
 
