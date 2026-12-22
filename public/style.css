@@ -748,3 +748,268 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
 .fb-shot-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fb-shot-meta small { opacity: .75; }
 .fb-shot-rm { min-height: 40px; padding: 0 12px; background: #fff; flex: none; }
+
+
+/* ===== Sunlit Island Home Hero, Lobby Drawer, Superlatives & Winner Card (90+ Polish) ===== */
+#home {
+  position: relative;
+  overflow-x: hidden;
+  background: radial-gradient(circle at 50% 10%, #ffe39b 0%, #58bfd6 28%, #1d6484 68%, #103c54 100%);
+}
+.home-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.home-waves {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 36vh;
+  min-height: 160px;
+}
+.home-card {
+  position: relative;
+  z-index: 1;
+  max-width: 440px;
+  padding: 0;
+}
+.home-hero {
+  margin-bottom: 12px;
+}
+.logo-medallion {
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 25%, #fff0b3 0%, #4fb8d1 48%, #164f6c 100%);
+  border: 4px solid #f7d37e;
+  box-shadow: 0 10px 26px rgba(8, 32, 48, 0.38), inset 0 2px 6px rgba(255, 255, 255, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.logo-medallion .logo svg {
+  width: 94px;
+  height: 94px;
+  display: block;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.28));
+}
+.home-brand-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(14, 56, 78, 0.56);
+  border: 1.5px solid rgba(255, 231, 163, 0.55);
+  color: #ffe7a3;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  margin-bottom: 4px;
+}
+#home h1 {
+  font-size: 2.35rem;
+  margin: 2px 0 4px;
+  letter-spacing: -0.3px;
+  text-shadow: 0 3px 0 rgba(10, 38, 54, 0.4), 0 8px 20px rgba(0, 0, 0, 0.22);
+}
+#home .tag {
+  margin: 0 0 6px;
+  font-size: 0.94rem;
+  line-height: 1.32;
+  color: #fff8ec;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+.home-panel {
+  background: rgba(16, 54, 74, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255, 240, 196, 0.28);
+  border-radius: 22px;
+  padding: 14px 16px 12px;
+  box-shadow: 0 14px 34px rgba(8, 30, 44, 0.34);
+}
+.home-panel .field {
+  margin-bottom: 8px;
+}
+.home-panel .field span {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #ffe7a3;
+  opacity: 0.95;
+}
+.home-panel input {
+  padding: 11px 14px;
+  font-size: 1.08rem;
+  border-radius: 12px;
+}
+.home-ctas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+.home-ctas button.big {
+  min-height: 50px;
+  font-size: 0.98rem;
+  margin: 0;
+  padding: 0 10px;
+}
+.solo-btn {
+  background: linear-gradient(180deg, #ffd97d, #e9a938);
+  color: #1f2b33;
+  box-shadow: 0 3px 0 rgba(128, 78, 12, 0.5);
+}
+#home .or {
+  margin: 10px 0 6px;
+  font-size: 0.82rem;
+  color: #e4f5fa;
+  opacity: 0.88;
+}
+#home .join-row {
+  gap: 8px;
+}
+#home .join-row input {
+  margin: 0;
+  padding: 10px 10px;
+  font-size: 1.1rem;
+  letter-spacing: 5px;
+}
+#home .join-row button.big {
+  margin: 0;
+  min-height: 46px;
+  width: 36%;
+  font-size: 1rem;
+}
+.home-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.home-sub-btn {
+  flex: 1;
+  min-height: 42px;
+  padding: 0 12px;
+  font-size: 0.92rem;
+  background: rgba(255, 248, 236, 0.92);
+  color: var(--ink);
+  border-radius: 12px;
+  margin: 0;
+}
+.home-sub-link {
+  min-height: 42px;
+  padding: 0 10px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+@media (max-width: 440px) {
+  #home { padding: calc(10px + var(--safe-t)) 14px calc(12px + var(--safe-b)); }
+  .logo-medallion { width: 88px; height: 88px; margin-bottom: 6px; }
+  .logo-medallion .logo svg { width: 74px; height: 74px; }
+  #home h1 { font-size: 2rem; }
+  #home .tag { font-size: 0.88rem; margin-bottom: 4px; }
+  .home-panel { padding: 12px 13px 10px; }
+  .home-ctas button.big { min-height: 48px; font-size: 0.92rem; }
+}
+
+/* Collapsible Advanced Options drawer in Lobby */
+.lobby-adv {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 14px;
+  margin: 8px 0 4px;
+  text-align: left;
+  overflow: hidden;
+}
+.lobby-adv-sum {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+.lobby-adv-sum::-webkit-details-marker { display: none; }
+.lobby-adv-sum::after {
+  content: '▾';
+  font-size: 0.9rem;
+  opacity: 0.85;
+  transition: transform 0.15s;
+}
+.lobby-adv[open] .lobby-adv-sum::after { transform: rotate(180deg); }
+.lobby-adv-pill {
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgba(14, 56, 78, 0.55);
+  color: #ffe7a3;
+  padding: 3px 9px;
+  border-radius: 999px;
+  margin-left: auto;
+}
+.lobby-adv-body {
+  padding: 0 8px 8px;
+}
+.lobby-adv-body .speed-mode {
+  margin: 6px 0 0;
+}
+
+/* Victory Sheet: Standings, Island Superlatives & Winner Card CTA */
+.final li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sup-block {
+  margin: 12px 0 10px;
+  text-align: left;
+}
+.sup-head {
+  font-size: 0.84rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #5b4a33;
+  margin-bottom: 6px;
+}
+.sup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.sup-card {
+  background: #fff;
+  border-left: 5px solid var(--pc, #1f7a4d);
+  border-radius: 10px;
+  padding: 7px 9px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.07);
+}
+.sup-title {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: var(--ink);
+}
+.sup-who {
+  font-size: 0.78rem;
+  color: #4a5964;
+  margin-top: 2px;
+}
+.ov-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ov-card-btn {
+  background: #1d5f80;
+  color: #fff;
+}

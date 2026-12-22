@@ -276,6 +276,18 @@ function createGameServer(opts = {}) {
       socket.emit('hello', { ok: true, code: r.code });
       broadcast(r);
     });
+    socket.on('createSolo', (d = {}) => {
+      if (!validId(d.playerId)) return oops('Reload the page and try again.');
+      if (room) detach();
+      const r = newRoom({ id: d.playerId });
+      addHuman(r, d.playerId, cleanName(d.name) || 'Settler', d);
+      const botCount = Math.max(2, Math.min(5, Number(d.bots) || 2));
+      for (let i = 0; i < botCount && r.seats.length < MAX_SEATS; i++) addBot(r);
+      attach(r, d.playerId);
+      startGame(r);
+      socket.emit('hello', { ok: true, code: r.code });
+      broadcast(r);
+    });
     socket.on('join', (d = {}) => {
       const code = String(d.code || '').toUpperCase().replace(/[^A-Z]/g, '');
       const r = rooms.get(code);

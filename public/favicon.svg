@@ -1,1 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24"><polygon points="0,-11 9.5,-5.5 9.5,5.5 0,11 -9.5,5.5 -9.5,-5.5" fill="#3f8f4a" stroke="#f3e2b3" stroke-width="1.5"/><path d="M-5 4 L0 -5 L5 4 Z" fill="#2b5f33"/><path d="M-6 6 h12" stroke="#f3e2b3" stroke-width="1.5"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#ffd97d"/>
+      <stop offset="42%" stop-color="#48b3cf"/>
+      <stop offset="100%" stop-color="#144966"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe7a3"/>
+      <stop offset="100%" stop-color="#c9862b"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e54d42"/>
+      <stop offset="100%" stop-color="#a8271f"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="60" fill="url(#sky)" stroke="url(#ring)" stroke-width="6"/>
+  <!-- Sun glow -->
+  <circle cx="64" cy="30" r="14" fill="#fff3b0" opacity="0.92"/>
+  <!-- Horizon waves -->
+  <path d="M12 88 Q32 82 52 88 T92 88 T116 88" fill="none" stroke="#9be3f5" stroke-width="3.5" stroke-linecap="round" opacity="0.55"/>
+  <path d="M18 99 Q40 93 64 99 T110 99" fill="none" stroke="#9be3f5" stroke-width="3" stroke-linecap="round" opacity="0.4"/>
+  <!-- Island hex cluster -->
+  <g stroke="#f6ecd2" stroke-width="2.6" stroke-linejoin="round">
+    <!-- Left wheat hex -->
+    <polygon points="44,50 58,58 58,74 44,82 30,74 30,58" fill="#e8b948"/>
+    <!-- Right timber hex -->
+    <polygon points="84,50 98,58 98,74 84,82 70,74 70,58" fill="#2d7a47"/>
+    <!-- Bottom brick hex -->
+    <polygon points="64,62 78,70 78,86 64,94 50,86 50,70" fill="#c95a3d"/>
+    <!-- Center meadow hex -->
+    <polygon points="64,38 78,46 78,62 64,70 50,62 50,46" fill="#63b856"/>
+  </g>
+  <!-- Road -->
+  <path d="M51 74 L63 81" stroke="#fff8ec" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- Settlement house on center hex -->
+  <g transform="translate(64,53)">
+    <rect x="-10" y="0" width="20" height="14" rx="2" fill="#fff8ec" stroke="#22303a" stroke-width="2"/>
+    <polygon points="-13,1 0,-11 13,1" fill="url(#roof)" stroke="#22303a" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="-3" y="6" width="6" height="8" rx="1" fill="#7c4a24"/>
+  </g>
+</svg>

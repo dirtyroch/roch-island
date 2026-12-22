@@ -10,7 +10,19 @@
 <meta name="apple-mobile-web-app-title" content="Roch Island">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<title>Roch Island</title>
+<title>Roch Island — Build, Trade &amp; Settle (3–6 Players) · Roch Games</title>
+<meta name="description" content="Build roads, trade resources, and settle the island with 3–6 players on phones, desktop, or Tesla. Official rules, instant Solo vs Bots, no accounts required.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Roch Games">
+<meta property="og:title" content="Roch Island — Build, Trade &amp; Settle">
+<meta property="og:description" content="Build roads, trade resources, and settle the island. 3–6 players or instant Solo vs Bots, no accounts needed.">
+<meta property="og:image" content="/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Roch Island — Build, Trade &amp; Settle">
+<meta name="twitter:description" content="3–6 player island board game with official rules and instant Solo vs Bots. Play free at rochgames.com.">
+<meta name="twitter:image" content="/og-card.png">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/emoji.js"></script>
@@ -21,21 +33,39 @@
   <button id="snd-fab" class="snd-btn snd-ui fab" aria-label="Sound settings">🔊</button>
   <!-- HOME -->
   <section id="home" class="screen">
+    <div class="home-backdrop" aria-hidden="true">
+      <svg class="home-waves" viewBox="0 0 1440 320" preserveAspectRatio="none">
+        <path d="M0,192 C240,120 480,260 720,192 C960,124 1200,240 1440,176 L1440,320 L0,320 Z" fill="rgba(11,50,70,0.38)"/>
+        <path d="M0,240 C300,185 600,285 900,225 C1150,180 1320,255 1440,224 L1440,320 L0,320 Z" fill="rgba(9,39,56,0.45)"/>
+      </svg>
+    </div>
     <div class="home-card">
-      <div class="logo" aria-hidden="true">
-        <svg viewBox="-50 -50 100 100"><g id="logo-hexes"></g></svg>
+      <div class="home-hero">
+        <div class="logo-medallion" aria-hidden="true">
+          <div class="logo">
+            <svg viewBox="-50 -50 100 100"><g id="logo-hexes"></g></svg>
+          </div>
+        </div>
+        <div class="home-brand-pill">🏝️ ROCH GAMES · 3–6 PLAYERS</div>
+        <h1>Roch Island</h1>
+        <p class="tag">Build roads, trade resources &amp; settle the island. Official rules, no accounts.</p>
       </div>
-      <h1>Roch Island</h1>
-      <p class="tag">Build, trade and settle the island. 3–6 players, one phone each. Bots fill empty seats.</p>
-      <label class="field"><span>Your name</span><input id="name" maxlength="16" autocomplete="nickname" placeholder="Name"></label>
-      <button id="btn-create" class="big primary">Start a new game</button>
-      <div class="or">or join one</div>
-      <div class="join-row">
-        <input id="code" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" inputmode="text">
-        <button id="btn-join" class="big">Join</button>
+      <div class="home-panel">
+        <label class="field"><span>Your name</span><input id="name" maxlength="16" autocomplete="nickname" placeholder="Enter nickname"></label>
+        <div class="home-ctas">
+          <button id="btn-solo" class="big solo-btn" type="button">🤖 Play Solo vs Bots</button>
+          <button id="btn-create" class="big primary" type="button">🏝️ Create Room</button>
+        </div>
+        <div class="or"><span>or join a friend’s room</span></div>
+        <div class="join-row">
+          <input id="code" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" inputmode="text" aria-label="4-letter room code">
+          <button id="btn-join" class="big" type="button">Join</button>
+        </div>
+        <div class="home-foot">
+          <button id="btn-rules" class="howto-cta home-sub-btn" type="button">📖 How to Play</button>
+          <button id="btn-feedback" class="link fb-link home-sub-link" type="button">💬 Feedback</button>
+        </div>
       </div>
-      <button id="btn-rules" class="big howto-cta">📖 New here? How to play</button>
-      <button id="btn-feedback" class="link fb-link" type="button">💬 Feedback</button>
     </div>
   </section>
 
@@ -73,6 +103,9 @@
         <button id="btn-bot" class="big">+ Add a bot</button>
         <button id="btn-start" class="big primary">Start game</button>
       </div>
+      <details id="lobby-advanced" class="lobby-adv">
+        <summary class="lobby-adv-sum"><span class="lobby-adv-title">⚙️ Advanced options</span><span id="lobby-adv-pill" class="lobby-adv-pill">Speed: Off · Bots: Hard</span></summary>
+        <div class="lobby-adv-body">
       <section id="speed-mode" class="speed-mode" aria-label="Speed Mode">
         <div class="sm-head"><b>⏱️ Speed Mode</b><small id="sm-sub">Time limit for each turn</small></div>
         <div class="seg sm-seg" role="group" aria-label="Speed Mode">
@@ -92,6 +125,8 @@
         </div>
         <small id="bl-note" class="sm-note"></small>
       </section>
+        </div>
+      </details>
       <p id="lobby-note" class="note"></p>
       <button id="btn-rules2" class="big howto-cta">📖 How to play (2 min)</button>
       <button id="btn-leave" class="link">Leave room</button>

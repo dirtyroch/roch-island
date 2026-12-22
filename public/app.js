@@ -126,6 +126,11 @@
 
   function myName() { const n = $('name').value.trim(); if (n) store.set('name', n); return n; }
   $('btn-create').onclick = () => { if (!myName()) return askName(); socket.emit('create', { playerId: pid, name: myName(), ...buddyPrefs() }); };
+  if ($('btn-solo')) $('btn-solo').onclick = () => {
+    const nm = myName() || 'Settler';
+    if (!$('name').value.trim()) { $('name').value = nm; store.set('name', nm); }
+    socket.emit('createSolo', { playerId: pid, name: nm, bots: 2, ...buddyPrefs() });
+  };
   $('btn-join').onclick = () => {
     const code = $('code').value.trim().toUpperCase();
     if (code.length !== 4) return toast('Type the 4-letter room code.', true);
@@ -630,7 +635,11 @@
     }
     // Speed Mode rides under the QR code on a wide screen (right column keeps Start and Leave on screen),
     // and sits above the host buttons on a phone so nobody has to scroll for it.
-    if (sm && left && right) {
+    const adv = $('lobby-advanced');
+    if (adv && left && right) {
+      if (wide) { if (adv.parentNode !== left) left.appendChild(adv); }
+      else { if (adv.nextElementSibling !== $('host-tools')) right.insertBefore(adv, $('host-tools')); }
+    } else if (sm && left && right) {
       if (wide) { if (sm.parentNode !== left) left.appendChild(sm); if (bl && bl.parentNode !== left) left.appendChild(bl); }
       else {
         if (sm.nextElementSibling !== $('host-tools')) right.insertBefore(sm, $('host-tools'));
@@ -647,9 +656,20 @@
     renderSpeedModeLobby();
     renderBotLevelLobby();
     renderGameModeLobby();
+    updateLobbyAdvPill();
   }
 
-  function renderBuddyPicker(r) {
+  function updateLobbyAdvPill() {
+    const pill = $('lobby-adv-pill'), r = st.room;
+    if (!pill || !r) return;
+    const smMap = { off: 'Off', 60: '60s', 120: '2m', 300: '5m' };
+    const smVal = r.speedMode ? (smMap[String(r.speedMode)] || String(r.speedMode) + 's') : 'Off';
+    const bl = (r.botLevel || 'hard');
+    const blVal = bl[0].toUpperCase() + bl.slice(1);
+    pill.textContent = `Speed: ${smVal} · Bots: ${blVal}`;
+  }
+
+    function renderBuddyPicker(r) {
     const mineSeat = r.seats.find(s => s.id === pid);
     const card = $('buddy');
     if (!card) return;
@@ -1737,8 +1757,15 @@
       }
       case 'over': {
         const ranked = g.players.slice().sort((a, b) => b.vp - a.vp);
-        h = `${close}<h3>${g.endedEarly ? '🏁 Game ended' : `🏆 ${pname(g.winner)} wins!`}</h3>${g.endedEarly ? `<p class="note">The host ended the game. ${esc(pname(g.winner))} was ahead. Final scores:</p>` : ''}<ol class="final">${ranked.map(p => `<li style="--pc:${p.color}"><b>${esc(p.name)}</b> ${p.vp} pts</li>`).join('')}</ol>` +
-          (st.room.hostId === pid ? '<button class="big primary" id="ov-again">Play again (new island)</button>' : '<p class="note">The host can start a rematch.</p>') +
+        const awards = Array.isArray(g.superlatives) ? g.superlatives : [];
+        const awardsHtml = awards.length
+          ? `<div class="sup-block"><div class="sup-head">🏆 Island Superlatives</div><div class="sup-grid">${awards.map(a => `<div class="sup-card" style="--pc:${a.color}"><div class="sup-title">${a.icon} ${esc(a.title)}</div><div class="sup-who"><b>${esc(a.name)}</b> · ${esc(a.detail)}</div></div>`).join('')}</div></div>`
+          : '';
+        h = `${close}<h3>${g.endedEarly ? '🏁 Game ended' : `🏆 ${pname(g.winner)} wins!`}</h3>${g.endedEarly ? `<p class="note">The host ended the game. ${esc(pname(g.winner))} was ahead. Final scores:</p>` : ''}<ol class="final">${ranked.map((p, idx) => `<li style="--pc:${p.color}"><span>${idx === 0 ? '👑 ' : ''}${avatarHTML(p.avatar, p.color, 'xs')} <b>${esc(p.name)}</b></span><b>${p.vp} VP</b></li>`).join('')}</ol>${awardsHtml}` +
+          '<div class="ov-actions">' +
+          (st.room.hostId === pid ? '<button class="big primary" id="ov-again">⚡ Quick Rematch</button>' : '<p class="note">The host can start a rematch.</p>') +
+          '<button class="big ov-card-btn" id="ov-card" type="button">📜 Save Winner Card (PNG)</button>' +
+          '</div>' +
           '<button class="big" id="ov-home">Back to start</button>';
         break;
       }
@@ -1820,9 +1847,112 @@
     el.querySelectorAll('[data-vic]').forEach(b => { b.onclick = () => { act({ type: 'moveRobber', hex: d.hex, victim: Number(b.dataset.vic) }); closeSheet(); }; });
     on('pl-cover', () => { socket.emit('botCover', { seat: d.seat }); closeSheet(); });
     on('ov-again', () => { closeSheet(); st.lastLog = -1; socket.emit('rematch'); });
+    on('ov-card', () => { try { downloadWinnerCard(G()); } catch (e) { toast('Could not save winner card.', true); } });
     on('ov-home', () => { closeSheet(); evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; st.game = null; history.replaceState(null, '', '/'); show('home'); });
   }
-  // Context attached to feedback submissions (room, phase, step) so bug reports are easier to trace.
+  function downloadWinnerCard(g) {
+    if (!g || !g.players) return;
+    const W = 1200, H = 630;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    // Sunlit ocean gradient background
+    const bg = ctx.createRadialGradient(W * 0.72, H * 0.22, 30, W * 0.55, H * 0.5, W * 0.75);
+    bg.addColorStop(0, '#ffe194');
+    bg.addColorStop(0.32, '#4fb8d1');
+    bg.addColorStop(0.72, '#1a5c7a');
+    bg.addColorStop(1, '#0e384e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    // Subtle wave lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 4;
+    for (let y = 480; y <= 580; y += 45) {
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 60) {
+        const wy = y + Math.sin(x / 120) * 14;
+        if (x === 0) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
+    }
+    // Header pill
+    ctx.fillStyle = 'rgba(14,56,78,0.68)';
+    ctx.beginPath(); ctx.roundRect(56, 44, 410, 44, 22); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,231,163,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffe7a3';
+    ctx.font = '800 20px system-ui, -apple-system, sans-serif';
+    ctx.fillText('ROCH ISLAND · WINNER SCORECARD', 80, 73);
+    // Winner headline
+    const ranked = g.players.slice().sort((a, b) => b.vp - a.vp);
+    const winP = g.players[g.winner] || ranked[0];
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 62px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`🏆 ${winP ? winP.name : 'Champion'} Wins!`, 56, 160);
+    ctx.fillStyle = '#fff8ec';
+    ctx.font = '700 24px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`Mode: ${modeName(g)}  ·  ${g.players.length} Players  ·  ${g.turnNo || 0} Turns`, 56, 202);
+    // Left column: Final Standings card
+    ctx.fillStyle = 'rgba(255,248,236,0.95)';
+    ctx.beginPath(); ctx.roundRect(56, 232, 540, 316, 22); ctx.fill();
+    ctx.fillStyle = '#1b3644';
+    ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText('FINAL STANDINGS', 82, 272);
+    ranked.slice(0, 6).forEach((p, idx) => {
+      const y = 304 + idx * 38;
+      ctx.fillStyle = p.color || '#1f7a4d';
+      ctx.beginPath(); ctx.roundRect(82, y - 18, 10, 26, 5); ctx.fill();
+      ctx.fillStyle = '#1b3644';
+      ctx.font = idx === 0 ? '900 22px system-ui, -apple-system, sans-serif' : '700 20px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`${idx + 1}. ${p.name}`, 104, y + 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = idx === 0 ? '#cc3a30' : '#325060';
+      ctx.fillText(`${p.vp} VP`, 566, y + 2);
+      ctx.textAlign = 'left';
+    });
+    // Right column: Island Superlatives card
+    ctx.fillStyle = 'rgba(14,56,78,0.72)';
+    ctx.beginPath(); ctx.roundRect(624, 232, 520, 316, 22); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,231,163,0.45)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffe7a3';
+    ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText('ISLAND SUPERLATIVES', 652, 272);
+    const sups = (g.superlatives || []).slice(0, 4);
+    if (sups.length) {
+      sups.forEach((a, idx) => {
+        const y = 314 + idx * 56;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 21px system-ui, -apple-system, sans-serif';
+        ctx.fillText(`${a.title} — ${a.name}`, 652, y);
+        ctx.fillStyle = '#d8f1f8';
+        ctx.font = '600 17px system-ui, -apple-system, sans-serif';
+        ctx.fillText(a.detail, 652, y + 22);
+      });
+    } else {
+      ctx.fillStyle = '#fff8ec';
+      ctx.font = '700 20px system-ui, -apple-system, sans-serif';
+      ctx.fillText('A hard-fought island victory!', 652, 320);
+    }
+    // Footer branding
+    ctx.fillStyle = '#ffe7a3';
+    ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+    ctx.fillText('Roch Island · rochgames.com', 56, 594);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,248,236,0.85)';
+    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText('Play free with friends or bots — no accounts', W - 56, 594);
+    ctx.textAlign = 'left';
+
+    const url = c.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'roch-island-winner.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('Winner card saved!');
+  }
+
+    // Context attached to feedback submissions (room, phase, step) so bug reports are easier to trace.
   window.RochIslandFeedbackContext = () => {
     const g = G(), scr = ['home', 'lobby', 'game'].find(id => !$(id).classList.contains('hidden')) || '';
     return { screen: scr, roomCode: st.room ? st.room.code : undefined, phase: g ? g.phase : (st.room ? 'lobby' : undefined), step: g ? g.step : undefined, mode: g ? g.mode : undefined };
