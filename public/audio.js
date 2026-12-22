@@ -81,7 +81,13 @@
 
     // iOS only lets audio start inside a user gesture: resume the context and play one silent buffer.
     function unlock() {
-      if (unlocked || !ensureCtx()) return;
+      if (!ensureCtx()) return;
+      if (unlocked) {
+        // Later gestures: iOS can leave the context suspended/interrupted (silent switch, app switch, lock).
+        try { if (ctx.state !== 'running' && ctx.state !== 'closed' && ctx.resume) { const p = ctx.resume(); if (p && p.then) p.then(() => { if (settings.bgm && !bgmCurrent) startBgm(); }, () => {}); else if (p && p.catch) p.catch(() => {}); } } catch (e) { /* ignore */ }
+        if (ctx.state === 'running' && settings.bgm && !bgmCurrent) startBgm();
+        return;
+      }
       try {
         if (ctx.state === 'suspended' && ctx.resume) { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
         const b = ctx.createBuffer(1, 1, 22050); const s = ctx.createBufferSource();
