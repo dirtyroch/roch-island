@@ -2,20 +2,20 @@
    - Bump VERSION whenever the precached shell changes.
    - HTML/navigations: network-first, so new releases show up right away.
    - Static assets (js, css, fonts, icons, emoji, audio): stale-while-revalidate.
-   - NEVER touches socket.io traffic (/socket.io/), API/server routes (/healthz, /health, /qr/, /geo.json),
+   - NEVER touches socket.io traffic (/socket.io/), API/server routes (/healthz, /health, /qr/, /geo.json, /api/),
      non-GET requests, or other origins. Those always go straight to the network. */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = 'roch-island-' + VERSION;
 const OFFLINE = '/offline.html';
 const SHELL = [
   '/', '/index.html', OFFLINE, '/manifest.webmanifest',
   '/style.css', '/app.js', '/pwa.js', '/art.js', '/waves.js', '/howto.js', '/audio.js',
-  '/audio-map.js', '/idle-alert.js', '/sidebox.js', '/emoji.js', '/seat-colors.js', '/favicon.svg',
+  '/audio-map.js', '/idle-alert.js', '/sidebox.js', '/feedback.js', '/emoji.js', '/seat-colors.js', '/favicon.svg',
   '/fonts/inter-latin-wght-normal.woff2', '/fonts/inter-latin-ext-wght-normal.woff2',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png',
 ];
 const STATIC_RE = /\.(?:js|css|woff2?|png|svg|webp|jpg|mp3|ogg|webmanifest)$/;
-const NEVER_RE = /^\/(?:socket\.io|healthz|health|qr|geo\.json)(?:\/|$|\?)/;
+const NEVER_RE = /^\/(?:socket\.io|healthz|health|qr|geo\.json|api)(?:\/|$|\?)/;
 
 self.addEventListener('install', (event) => {
   // Don't skipWaiting here: a new version waits until the player taps "refresh" (or closes the app).

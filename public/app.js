@@ -1643,6 +1643,7 @@
             '<button class="big mn-item" id="mn-audio">🔊 Audio settings</button>' +
             '<button class="big mn-item" id="mn-game">⚙️ Game settings</button>' +
             '<button class="big mn-item" id="open-howto">📖 How to play</button>' +
+            '<button class="big mn-item" id="mn-feedback">💬 Feedback</button>' +
             (host ? sw('sw-pause', paused, '⏸ Pause for everyone', 'Stops the turn clock and the bots until you resume') : '') +
             (host ? '<button class="big mn-item danger" id="mn-end">🏁 End game</button>' : '<button class="big mn-item danger" id="mn-leave">🚪 Leave game</button>') +
             '<button class="big primary" id="mn-resume">▶ Back to the game</button>' +
@@ -1821,5 +1822,10 @@
     on('ov-again', () => { closeSheet(); st.lastLog = -1; socket.emit('rematch'); });
     on('ov-home', () => { closeSheet(); evCursor.reset(); socket.emit('leaveRoom'); store.set('code', null); st.room = null; st.game = null; history.replaceState(null, '', '/'); show('home'); });
   }
+  // Context attached to feedback submissions (room, phase, step) so bug reports are easier to trace.
+  window.RochIslandFeedbackContext = () => {
+    const g = G(), scr = ['home', 'lobby', 'game'].find(id => !$(id).classList.contains('hidden')) || '';
+    return { screen: scr, roomCode: st.room ? st.room.code : undefined, phase: g ? g.phase : (st.room ? 'lobby' : undefined), step: g ? g.step : undefined, mode: g ? g.mode : undefined };
+  };
   paintCosts();
 })();

@@ -2,3 +2,5 @@ node_modules
 screens/
 *.log
 .env*
+data/
+*.jsonl

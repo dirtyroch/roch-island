@@ -101,3 +101,14 @@ npm run shots -- out/ 1366x768 1920x1080   # screenshots of home, lobby, game, p
 ## Deploy on Render
 
 `render.yaml` is a Blueprint for a free Node web service named `roch-island` with a `/healthz` health check. In Render: **New + → Blueprint**, pick this repo. Free services sleep after a while without traffic; the first visit can take up to a minute, and open games are lost when the server sleeps or restarts. While a game is open, every phone pings `/healthz` every few minutes to keep it awake.
+
+## Player feedback
+
+Players can send feedback (Bug / Idea / Other, no account) from the **Feedback** link on the home and lobby screens, or **Menu → Feedback** during a game.
+
+Each submission is:
+- appended to `DATA_DIR/feedback.jsonl` (default `./data/feedback.jsonl`, git-ignored). On Render's free plan the disk is wiped on every deploy/restart.
+- printed as one JSON line to stdout, so it always shows in the Render logs (search for `"type":"feedback"`).
+- forwarded to `FEEDBACK_WEBHOOK_URL` if that env var is set (optional).
+
+To read saved submissions over the web, set `FEEDBACK_ADMIN_KEY` on Render, then open `/api/feedback?key=YOUR_KEY` (JSON) or `/api/feedback?key=YOUR_KEY&format=text` (readable list). Without the env var that URL returns 404. Limit: 5 submissions per IP per 10 minutes.

@@ -12,6 +12,7 @@ const MODES = require('./lib/modes');
 const CHAT = require('./lib/chat');
 const TIPS = require('./lib/tips');
 const AV = require('./lib/avatars');
+const { createFeedback } = require('./lib/feedback');
 
 // The first four are the classic seats. Teal and Pink join for 5-6 player games.
 // Red, orange and pink are spread in hue and lightness so they stay apart under
@@ -45,6 +46,9 @@ function createGameServer(opts = {}) {
   app.get('/seat-colors.js', (_req, res) => res.type('application/javascript').send(browserScript()));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
   app.get(['/health', '/healthz'], (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+  // Player feedback (POST /api/feedback, admin GET /api/feedback). See lib/feedback.js.
+  const feedback = createFeedback(opts.feedback || {});
+  feedback.mount(app, express);
   const { LAYOUTS } = require('./lib/board');
   const geoJson = {};
   for (const [name, GEO] of Object.entries(LAYOUTS)) {
