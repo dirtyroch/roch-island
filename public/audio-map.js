@@ -53,6 +53,7 @@
       case 'devEmpty': return [];
       case 'discard': return [{ sound: 'discard', at: 0, vol: mine(ev.seat) ? 0.9 : 0.6 }];
       case 'tradeOffer': return [{ sound: 'trade_offer', at: 0, vol: mine(ev.seat) ? 0.7 : 1 }];
+      case 'tradeCounter': return [{ sound: 'trade_offer', at: 0, vol: mine(ev.to) ? 1 : 0.7 }];
       case 'tradeDecline': return mine(ev.to) ? [{ sound: 'trade_decline', at: 0, vol: 1 }] : [];
       case 'tradeClosed': return mine(ev.seat) ? [{ sound: 'trade_decline', at: 0, vol: 0.85 }] : [];
       case 'tradeDone': return [{ sound: 'trade_accept', at: 0, vol: (mine(ev.seat) || mine(ev.with)) ? 1 : 0.7 }];

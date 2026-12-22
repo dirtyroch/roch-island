@@ -210,7 +210,7 @@
   const PIECE_ICON = { road: '🛤️', settlement: '🏠', city: '🏙️' };
   const ACH = { road: ['🛣️', 'took Longest Road'], army: ['🛡️', 'took Largest Army'], island: ['🏝️', 'settled a new island (+2)'], harbor: ['⚓', 'is Harbor Boss (+2)'] };
   const PIECE_NAME = { road: 'road', settlement: 'settlement', city: 'city' };
-  const PRIORITY = ['win', 'timeout', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeClosed', 'tradeOffer', 'tradeDecline', 'discard', 'achieve', 'turn'];
+  const PRIORITY = ['win', 'timeout', 'start', 'roll', 'bandit', 'steal', 'knight', 'build', 'devPlay', 'bankTrade', 'devEmpty', 'devBuy', 'tradeDone', 'tradeClosed', 'tradeOffer', 'tradeCounter', 'tradeDecline', 'discard', 'achieve', 'turn'];
   const resTok = (r) => `{{${r}}}`;
   const gainsOf = (e) => Object.entries(e.got || {}).map(([r, n]) => `+${n}${resTok(r)}`).join(' ');
   const bundleEmoji = (b) => RES.filter(r => b && b[r]).map(r => `${b[r]}${resTok(r)}`).join(' ');
@@ -275,8 +275,12 @@
         head = { seat: e.seat, icon: '🤝', title: `${nm(e.seat)} traded with ${nm(e.with)}` };
         if (e.give) subs.push(`${nm(e.seat)} gave ${bundleEmoji(e.give)}, got ${bundleEmoji(e.want)}`);
         break;
+      case 'tradeCounter':
+        head = { seat: e.seat, icon: '🤝', title: `${nm(e.seat)} sent a counter-offer` };
+        subs.push(`gives ${bundleEmoji(e.give)}, wants ${bundleEmoji(e.want)}`);
+        break;
       case 'tradeOffer':
-        head = { seat: e.seat, icon: '🤝', title: `${nm(e.seat)} offered a trade` };
+        head = { seat: e.seat, icon: '🤝', title: e.open ? `${nm(e.seat)} is looking for ${bundleEmoji(e.want)}` : `${nm(e.seat)} offered a trade` };
         if (e.give) subs.push(`${bundleEmoji(e.give)} for ${bundleEmoji(e.want)}`);
         break;
       case 'tradeDecline':
@@ -1281,11 +1285,17 @@
     const t = g.trade;
     if (g.step === 'discard' && g.discardNeed && g.discardNeed[m.seat]) return `Seven! You hold more than 7 cards, so pick ${g.discardNeed[m.seat]} to give back.`;
     if (t && t.from !== m.seat && g.step === 'main' && t.responses[m.seat] === undefined) {
+      if (t.open) return st.tradeModal === 'dismissed'
+        ? `${who(t.from)} is looking for cards. Tap Request waiting to counter or decline.`
+        : `${who(t.from)} is looking for cards. Send a counter-offer or decline below.`;
       return st.tradeModal === 'dismissed'
-        ? `${who(t.from)} offered you a trade. Tap Offer waiting to accept or decline.`
-        : `${who(t.from)} offered you a trade. Accept or decline below.`;
+        ? `${who(t.from)} offered you a trade. Tap Offer waiting to accept, counter, or decline.`
+        : `${who(t.from)} offered you a trade. Accept, counter, or decline below.`;
     }
-    if (t && t.from === m.seat && g.step === 'main') return 'Waiting for answers. Trade with someone who accepted, or cancel the offer.';
+    if (t && t.from !== m.seat && g.step === 'main' && t.responses[m.seat] === 'counter') return `Your counter-offer is in. Waiting for ${who(t.from)} to answer.`;
+    if (t && t.from === m.seat && g.step === 'main') return Object.keys(t.counters || {}).length
+      ? 'Counter-offers are in. Accept one, decline it, or cancel the trade.'
+      : 'Waiting for answers. Trade with someone who accepted, accept a counter-offer, or cancel.';
     if (!myTurn()) {
       if (g.step === 'discard') return 'Seven! Waiting for players with more than 7 cards to discard.';
       if (g.phase === 'setup') return `${who(g.current)} is placing a starting settlement and road. Your turn comes soon.`;
@@ -1453,27 +1463,35 @@
       hideTradeUI();
       st.tradeModal = null;
       st.tradeModalId = null;
+      st.counterDraft = null;
       return;
     }
     const offerer = t.from === m.seat;
     const resp = t.responses[m.seat];
+    const counters = t.counters || {};
+    const myCounter = counters[m.seat];
     // Already declined or auto-declined: not involved anymore, only the log / toast remains.
-    if (!offerer && (resp === 'decline' || resp === 'cantAfford')) { hideTradeUI(); return; }
+    if (!offerer && (resp === 'decline' || resp === 'cantAfford' || resp === 'counterDeclined')) { hideTradeUI(); st.counterDraft = null; return; }
+    if (st.counterDraft && st.counterDraft.tid !== t.id) st.counterDraft = null;
 
     if (st.tradeModalId !== t.id) {
       st.tradeModalId = t.id;
       st.tradeModal = 'open';
       st.tradeModalAt = Date.now();
+      st.counterDraft = null;
     }
     if (!st.tradeModal) st.tradeModal = 'open';
 
     const who = g.players[t.from] ? g.players[t.from].name : 'Someone';
+    const nCounters = Object.keys(counters).length;
     if (st.tradeModal === 'dismissed') {
       modal.classList.add('hidden');
       bg.classList.add('hidden');
       modal.classList.remove('pop', 'remind');
       chip.classList.remove('hidden');
-      chip.textContent = offerer ? 'Waiting for answers' : (resp === 'accept' ? 'You accepted — waiting' : 'Offer waiting');
+      chip.textContent = offerer ? (nCounters ? `Counter-offer${nCounters > 1 ? 's' : ''} waiting` : 'Waiting for answers')
+        : resp === 'accept' ? 'You accepted — waiting' : resp === 'counter' ? 'Counter sent — waiting'
+        : t.open ? 'Request waiting' : 'Offer waiting';
       chip.onclick = () => showTradeModal();
       return;
     }
@@ -1483,24 +1501,59 @@
     modal.classList.remove('hidden');
     bg.onclick = () => dismissTradeModal();
 
+    const cnt = (b) => RES.reduce((a, r) => a + ((b && b[r]) || 0), 0);
     let html, kind;
     if (offerer) {
-      kind = 'wait';
+      kind = 'wait' + (nCounters ? '-c' + nCounters : '');
       const rows = g.players.filter(p => p.seat !== t.from).map(p => {
         const r = t.responses[p.seat];
+        const c = counters[p.seat];
+        const name = `<span class="tm-name">${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>`;
+        if (c) {
+          const can = RES.every(x => (m.hand[x] || 0) >= (c.want[x] || 0));
+          return `<li class="tm-counter" style="--pc:${p.color}">${name}` +
+            `<div class="tm-crow"><div class="tm-cside"><span class="tm-clab">Gives you</span><div class="tm-pills">${bundlePills(c.give)}</div></div>` +
+            `<span class="tm-cfor" aria-hidden="true">⇄</span>` +
+            `<div class="tm-cside"><span class="tm-clab">Wants</span><div class="tm-pills">${bundlePills(c.want, m.hand)}</div></div></div>` +
+            (can ? '' : `<p class="tm-can no">You don’t have the cards ${esc(p.name)} wants.</p>`) +
+            `<div class="tm-cbtns"><button type="button" class="primary" data-cacc="${p.seat}"${can ? '' : ' disabled'}>Accept</button><button type="button" data-cdec="${p.seat}">Decline</button></div></li>`;
+        }
         const status = r === 'accept'
           ? `<button class="primary" data-with="${p.seat}">Trade with ${esc(p.name)}</button>`
           : r === 'cantAfford' ? '<span class="no cant">Declined (can’t afford)</span>'
+          : r === 'counterDeclined' ? '<span class="no">Counter declined</span>'
           : r === 'decline' ? '<span class="no">Declined</span>' : '<span class="wait">Waiting…</span>';
-        return `<li style="--pc:${p.color}"><span>${esc(p.name)}${p.bot ? ' 🤖' : ''}</span>${status}</li>`;
+        return `<li style="--pc:${p.color}">${name}${status}</li>`;
       }).join('');
-      html = `<h2 id="tm-title">Waiting for answers</h2>` +
-        `<div class="tm-row"><div class="tm-lab">You offer</div><div class="tm-pills">${bundlePills(t.give)}</div></div>` +
-        `<div class="tm-row"><div class="tm-lab">You want</div><div class="tm-pills">${bundlePills(t.want)}</div></div>` +
+      html = `<h2 id="tm-title">${nCounters ? 'Counter-offers are in' : 'Waiting for answers'}</h2>` +
+        (t.open
+          ? `<div class="tm-row"><div class="tm-lab">You asked for</div><div class="tm-pills">${bundlePills(t.want)}</div></div><p class="tm-note">Open request: others can counter-offer what they’d like in return.</p>`
+          : `<div class="tm-row"><div class="tm-lab">You offer</div><div class="tm-pills">${bundlePills(t.give)}</div></div>` +
+            `<div class="tm-row"><div class="tm-lab">You want</div><div class="tm-pills">${bundlePills(t.want)}</div></div>`) +
         `<ul class="tm-people">${rows}</ul>` +
-        `<button type="button" class="tm-cancel" id="tb-cancel">Cancel offer</button>` +
+        `<button type="button" class="tm-cancel" id="tb-cancel">Cancel ${t.open ? 'request' : 'offer'}</button>` +
         `<button type="button" class="tm-later" id="tm-later">Look at the board</button>` +
         `<p class="tm-keys">Esc hides this · it does not cancel the offer</p>`;
+    } else if (st.counterDraft) {
+      kind = 'counterdraft';
+      const d = st.counterDraft;
+      const color = g.players[t.from] ? g.players[t.from].color : '#888';
+      const overlap = RES.some(r => d.give[r] && d.want[r]);
+      const ok = cnt(d.give) > 0 && cnt(d.want) > 0 && !overlap && RES.every(r => d.give[r] <= (m.hand[r] || 0));
+      const why = !cnt(d.give) ? 'Pick at least one card to give.' : !cnt(d.want) ? `Pick what you want from ${who}.` : overlap ? 'Don’t trade a resource for itself.' : '';
+      html = `<h2 id="tm-title"><span class="tm-who" style="--pc:${color}"></span>Counter-offer to ${esc(who)}</h2>` +
+        `<p class="note">You give</p>` + tmStepper('give', d.give, m.hand) +
+        `<p class="note">You want from ${esc(who)}</p>` + tmStepper('want', d.want) +
+        (why ? `<p class="tm-can ${cnt(d.give) && cnt(d.want) ? 'no' : 'hint'}">${esc(why)}</p>` : '') +
+        `<div class="tm-actions"><button type="button" class="big primary" id="tc-send"${ok ? '' : ' disabled'}>${myCounter ? 'Update counter' : 'Send counter'}</button><button type="button" class="big" id="tc-back">Back</button></div>`;
+    } else if (resp === 'counter' && myCounter) {
+      kind = 'countered';
+      html = `<h2 id="tm-title">Counter-offer sent</h2>` +
+        `<p style="text-align:center;font-weight:700">Waiting for ${esc(who)} to answer your counter-offer.</p>` +
+        `<div class="tm-row"><div class="tm-lab">You give</div><div class="tm-pills">${bundlePills(myCounter.give, m.hand)}</div></div>` +
+        `<div class="tm-row"><div class="tm-lab">You want</div><div class="tm-pills">${bundlePills(myCounter.want)}</div></div>` +
+        `<div class="tm-actions"><button type="button" class="big" id="tc-edit">Change counter</button><button type="button" class="big" id="tb-no">Decline</button></div>` +
+        `<button type="button" class="tm-later" id="tm-later">Look at the board</button>`;
     } else if (resp === 'accept') {
       kind = 'accepted';
       html = `<h2 id="tm-title">You accepted</h2>` +
@@ -1509,6 +1562,17 @@
         `<div class="tm-row"><div class="tm-lab">They want</div><div class="tm-pills">${bundlePills(t.want, m.hand)}</div></div>` +
         `<button type="button" class="big" id="tb-undo">Take it back</button>` +
         `<button type="button" class="tm-later" id="tm-later">Look at the board</button>`;
+    } else if (t.open) {
+      kind = 'open';
+      const color = g.players[t.from] ? g.players[t.from].color : '#888';
+      const can = RES.every(x => (m.hand[x] || 0) >= (t.want[x] || 0));
+      html = `<h2 id="tm-title"><span class="tm-who" style="--pc:${color}"></span>${esc(who)} is looking for…</h2>` +
+        `<div class="tm-row"><div class="tm-lab">${esc(who)} wants</div><div class="tm-pills">${bundlePills(t.want, m.hand)}</div></div>` +
+        `<p class="tm-note">Open request: ${esc(who)} didn’t say what they’ll give. Send a counter-offer with what you’d like in return.</p>` +
+        `<p class="tm-can ${can ? 'ok' : 'no'}">${can ? 'You have the cards.' : 'You don’t have the cards they want.'}</p>` +
+        `<div class="tm-actions"><button type="button" class="big primary" id="tc-open"${can ? '' : ' disabled'}>Counter</button><button type="button" class="big" id="tb-no">Decline</button></div>` +
+        `<button type="button" class="tm-later" id="tm-later">Not now</button>` +
+        `<p class="tm-keys">Esc hides this until you decide (it does not decline)</p>`;
     } else {
       kind = 'offer';
       const can = RES.every(x => m.hand[x] >= t.want[x]);
@@ -1518,6 +1582,7 @@
         `<div class="tm-row"><div class="tm-lab">They want</div><div class="tm-pills">${bundlePills(t.want, m.hand)}</div></div>` +
         `<p class="tm-can ${can ? 'ok' : 'no'}">${can ? 'You have the cards.' : 'You don’t have the cards they want.'}</p>` +
         `<div class="tm-actions"><button type="button" class="big primary" id="tb-yes"${can ? '' : ' disabled'}>Accept</button><button type="button" class="big" id="tb-no">Decline</button></div>` +
+        `<button type="button" class="tm-counter-btn" id="tc-open">🤝 Counter-offer</button>` +
         `<button type="button" class="tm-later" id="tm-later">Not now</button>` +
         `<p class="tm-keys">Enter accepts · Esc hides this until you decide (it does not decline)</p>`;
     }
@@ -1531,6 +1596,31 @@
       if (c) c.onclick = () => act({ type: 'cancelTrade' });
       if (later) later.onclick = () => dismissTradeModal();
       card.querySelectorAll('[data-with]').forEach(b => { b.onclick = () => act({ type: 'confirmTrade', with: Number(b.dataset.with) }); });
+      card.querySelectorAll('[data-cacc]').forEach(b => { b.onclick = () => act({ type: 'acceptCounter', with: Number(b.dataset.cacc) }); });
+      card.querySelectorAll('[data-cdec]').forEach(b => { b.onclick = () => act({ type: 'declineCounter', with: Number(b.dataset.cdec) }); });
+      const openC = () => {
+        const give = zero();
+        if (myCounter) Object.assign(give, myCounter.give);
+        else for (const r of RES) give[r] = Math.min(t.want[r] || 0, m.hand[r] || 0);
+        const want = zero();
+        if (myCounter) Object.assign(want, myCounter.want);
+        else if (!t.open) for (const r of RES) want[r] = t.give[r] || 0;
+        st.counterDraft = { tid: t.id, give, want };
+        renderTradeModal();
+      };
+      const co = $('tc-open'), ce = $('tc-edit'), cb = $('tc-back'), cs = $('tc-send');
+      if (co) co.onclick = openC;
+      if (ce) ce.onclick = openC;
+      if (cb) cb.onclick = () => { st.counterDraft = null; renderTradeModal(); };
+      if (cs) cs.onclick = () => { const d = st.counterDraft; st.counterDraft = null; act({ type: 'counterTrade', id: t.id, give: d.give, want: d.want }); renderTradeModal(); };
+      card.querySelectorAll('[data-cs]').forEach(b => {
+        b.onclick = () => {
+          const d = st.counterDraft; if (!d) return;
+          const bag = d[b.dataset.cs], r = b.dataset.r;
+          bag[r] = Math.max(0, Math.min(19, bag[r] + Number(b.dataset.d)));
+          renderTradeModal();
+        };
+      });
     }
     if (fresh) {
       modal.dataset.tid = String(t.id);
@@ -1540,6 +1630,10 @@
       if (!reduce) { void modal.offsetWidth; modal.classList.add('pop'); }
       armTradeRemind();
     }
+  }
+  function tmStepper(name, b, max) {
+    return `<div class="steppers tm-step">${RES.map(r => `<div class="stp">${A.mark(r, 26)}` +
+      `<button type="button" data-cs="${name}" data-r="${r}" data-d="-1" aria-label="less ${r}"${b[r] <= 0 ? ' disabled' : ''}>−</button><b>${b[r]}</b><button type="button" data-cs="${name}" data-r="${r}" data-d="1" aria-label="more ${r}"${max && b[r] >= max[r] ? ' disabled' : ''}>+</button></div>`).join('')}</div>`;
   }
 
   // ---------- bot speed (the host picks it for the room; the server paces the bots) ----------
@@ -1701,9 +1795,14 @@
         } else if (g.pair) {
           h += '<p class="note">This is a partner turn, so trades with players are off. Use the bank or your harbors, or trade with players on your own turn.</p>';
         } else {
-          h += '<p class="note">You give</p>' + stepper('give', d.give, m.hand) + '<p class="note">You want</p>' + stepper('want', d.want);
-          const ok = RES.some(r => d.give[r]) && RES.some(r => d.want[r]) && !RES.some(r => d.give[r] && d.want[r]);
-          h += `<button class="big primary" id="t-offer"${ok ? '' : ' disabled'}>Offer to everyone</button>`;
+          h += '<p class="note">You give <small class="note-sub">(leave empty to just ask)</small></p>' + stepper('give', d.give, m.hand) + '<p class="note">You want</p>' + stepper('want', d.want);
+          const hasGive = RES.some(r => d.give[r]), hasWant = RES.some(r => d.want[r]), cards = RES.reduce((a, r) => a + (m.hand[r] || 0), 0);
+          const overlap = RES.some(r => d.give[r] && d.want[r]);
+          const openReq = !hasGive && hasWant;
+          const ok = hasWant && !overlap && (hasGive || cards > 0);
+          const label = ok && openReq ? 'Send open request' : ok ? 'Offer to everyone' : openReq && !cards ? 'You need a card to trade' : 'Pick what you want';
+          h += `<button class="big primary" id="t-offer"${ok ? '' : ' disabled'}>${label}</button>`;
+          h += `<p class="note trade-help">${openReq ? 'Open request: “I need this, make me an offer.” Players who have it can counter-offer what they want back.' : 'Tip: leave <b>You give</b> empty to send an open “I need…” request. Anyone can counter-offer instead of accepting.'}</p>`;
         }
         break;
       }

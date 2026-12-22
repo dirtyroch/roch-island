@@ -187,7 +187,7 @@
         ${icons(['wood', 'wood', 'wood', 'wood'], 18, 160, 38, 6)}${arrow(204, 160, 246, 160, C.ink, 4)}${A.icon('ore', 276, 160, 44)}
         ${tx(10, 220, 'With a harbor (3 or 2 for 1)', 14, 800, C.ink, 'start')}
         ${icons(['sheep', 'sheep'], 18, 250, 38, 6)}${arrow(112, 250, 154, 250, C.ink, 4)}${A.icon('brick', 184, 250, 44)}`),
-      text: ['On your turn, tap <b>Trade</b>. Pick what you give and what you want, and offer it to everyone. Anyone can <b>accept or decline</b>. You choose who to trade with.', 'No takers? Trade with the bank. Only the player whose turn it is can start a trade.'],
+      text: ['On your turn, tap <b>Trade</b>. Pick what you give and what you want, and offer it to everyone. Anyone can <b>accept, decline, or counter-offer</b> with their own deal, and you can accept a counter. You choose who to trade with.', 'Leave <b>You give</b> empty to send an open <b>“I need…”</b> request. Players who have it can counter-offer what they want back.', 'No takers? Trade with the bank. Only the player whose turn it is can start a trade.'],
     },
     {
       title: '5 or 6 players', color: '#dff1f7',

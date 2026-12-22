@@ -1013,3 +1013,35 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
   background: #1d5f80;
   color: #fff;
 }
+
+/* Counter-offers and open trade requests */
+.tm-people li.tm-counter { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; }
+.tm-counter .tm-name { font-weight: 800; }
+.tm-crow { display: flex; align-items: center; gap: 8px; }
+.tm-clab { flex: 0 0 64px; font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: #5a6a74; }
+.tm-counter .tm-pill { min-width: 58px; padding: 6px 8px 4px; }
+.tm-counter .tm-can { margin: 2px 0; padding: 6px 8px; font-size: .9rem; }
+.tm-cbtns { display: flex; gap: 8px; margin-top: 2px; }
+.tm-cbtns button { flex: 1; min-height: 48px; margin: 0; font-weight: 800; }
+.tm-note { margin: 6px 0 4px; text-align: center; font-weight: 700; font-size: .9rem; color: #4a5a64; }
+.tm-counter-btn { display: block; width: 100%; margin-top: 8px; min-height: 52px; background: #fff; font-weight: 800; }
+.tm-can.hint { background: #eef2f4; color: #4a5a64; }
+.tm-step { margin-bottom: 6px; }
+.tm-step .stp button { width: min(46px, 100%); }
+.trade-help { font-size: .85rem; }
+.note-sub { font-weight: 600; color: #5a6a74; }
+
+/* Compact counter rows so several counters fit without scrolling */
+.tm-counter .tm-crow { display: flex; align-items: stretch; gap: 6px; }
+.tm-cside { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tm-cside .tm-clab { flex: none; }
+.tm-cfor { align-self: center; font-size: 1.2rem; font-weight: 800; color: #5a6a74; }
+.tm-people li.tm-counter { padding: 8px 10px; gap: 4px; }
+.tm-counter .tm-pill { padding: 4px 8px 3px; }
+.tm-counter .tm-pill .res-mark { width: 26px; height: 26px; }
+.tm-cbtns button { min-height: 44px; }
+@media (max-height: 860px) {
+  .trade-modal { padding-top: 14px; padding-bottom: 12px; }
+  #tm-card h2 { margin-bottom: 8px; }
+  .tm-row { margin: 6px 0; }
+}
