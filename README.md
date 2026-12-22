@@ -112,3 +112,5 @@ Each submission is:
 - forwarded to `FEEDBACK_WEBHOOK_URL` if that env var is set (optional).
 
 To read saved submissions over the web, set `FEEDBACK_ADMIN_KEY` on Render, then open `/api/feedback?key=YOUR_KEY` (JSON) or `/api/feedback?key=YOUR_KEY&format=text` (readable list). Without the env var that URL returns 404. Limit: 5 submissions per IP per 10 minutes.
+
+**Screenshots (optional):** players can attach a PNG, JPEG or WebP screenshot (or paste one) to feedback. The browser shrinks big images first (max 1600px on the longest edge). The server accepts only real PNG/JPEG/WebP files (checked by type and magic bytes), up to 2 MB decoded and 4 MB per request. Images are saved to `DATA_DIR/feedback-images/<id>.<png|jpg|webp>`; `feedback.jsonl` and the logs keep only metadata (id, type, size, filename), never the image data. With `FEEDBACK_ADMIN_KEY` set, open a saved image at `/api/feedback/image/<id>.<ext>?key=YOUR_KEY` (the admin listing links each screenshot). Like the JSONL file, saved images are lost when the free-tier disk is wiped.

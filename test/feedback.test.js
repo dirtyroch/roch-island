@@ -59,7 +59,8 @@ test('validation errors: empty message, bad category, too long, bad JSON', async
     for (const bad of [{ category: 'bug', message: '   \n ' }, { category: 'bug' }, { category: 'spam', message: 'hi' }, { message: 'hi' }, { category: 'idea', message: 'x'.repeat(2001) }, []])
       { const r = await t.post(bad, { 'x-forwarded-for': 'val-' + (vi++) }); assert.equal(r.status, 400, JSON.stringify(bad).slice(0, 40)); assert.equal((await r.json()).ok, false); }
     const j = await t.post('{not json', { 'x-forwarded-for': 'val-j' }); assert.equal(j.status, 400);
-    assert.equal((await t.post({ category: 'idea', message: 'x'.repeat(20000) }, { 'x-forwarded-for': 'val-k' })).status, 413);
+    assert.equal((await t.post({ category: 'idea', message: 'x'.repeat(20000) }, { 'x-forwarded-for': 'val-k' })).status, 400, 'long text is a validation error now that the route allows screenshots');
+    assert.equal((await t.post({ category: 'idea', message: 'x', pad: 'x'.repeat(4.2 * 1024 * 1024) }, { 'x-forwarded-for': 'val-k2' })).status, 413, 'bodies over 4 MB are rejected');
     assert.equal((await t.post({ category: 'idea', message: 'x'.repeat(2000) }, { 'x-forwarded-for': 'val-l' })).status, 200, 'exactly 2000 chars is allowed');
     assert.equal(t.lines().length, 1);
     assert.equal(validate({ category: 'idea', message: 'ok', context: { roomCode: '<x>' } }).value.context.roomCode, undefined);
@@ -129,5 +130,91 @@ test('health check still works and the feedback UI files are served', async () =
     for (const f of ['/feedback.js', '/', '/sw.js']) assert.equal((await fetch(t.url + f)).status, 200, f);
     const html = await (await fetch(t.url + '/')).text();
     assert.match(html, /id="btn-feedback"/); assert.match(html, /id="btn-feedback2"/); assert.match(html, /\/feedback\.js/);
+  } finally { t.done(); }
+});
+
+// ---- screenshots ----
+const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAxBAEH/tHh9wAAAABJRU5ErkJggg==', 'base64');
+const JPEG_MIN = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.from('JFIF\0', 'latin1'), Buffer.alloc(32, 1), Buffer.from([0xff, 0xd9])]);
+const WEBP_MIN = Buffer.concat([Buffer.from('RIFF', 'latin1'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 ', 'latin1'), Buffer.alloc(24, 2)]);
+const dataUrl = (mime, buf) => 'data:' + mime + ';base64,' + buf.toString('base64');
+const fsx = require('fs'), pathx = require('path');
+
+test('screenshot: PNG and JPEG uploads are saved to feedback-images, metadata only in JSONL and logs', async () => {
+  const t = await boot();
+  try {
+    const r1 = await t.post({ category: 'bug', message: 'board glitch', screenshot: { dataUrl: dataUrl('image/png', PNG_1x1), filename: 'Screenshot 1.png' } }, { 'x-forwarded-for': 's1' });
+    assert.equal(r1.status, 200);
+    const b1 = await r1.json(); assert.equal(b1.screenshotStored, true);
+    const r2 = await t.post({ category: 'bug', message: 'jpeg shot', screenshot: { mime: 'image/jpeg', data: JPEG_MIN.toString('base64') } }, { 'x-forwarded-for': 's2' });
+    assert.equal(r2.status, 200);
+    const r3 = await t.post({ category: 'idea', message: 'webp shot', screenshot: { dataUrl: dataUrl('image/webp', WEBP_MIN) } }, { 'x-forwarded-for': 's3' });
+    assert.equal(r3.status, 200);
+    const all = t.lines();
+    assert.equal(all.length, 3);
+    assert.deepEqual(all[0].screenshot, { id: b1.id, mime: 'image/png', bytes: PNG_1x1.length, filename: 'Screenshot 1.png', stored: true });
+    assert.ok(fsx.readFileSync(pathx.join(t.dataDir, 'feedback-images', b1.id + '.png')).equals(PNG_1x1));
+    assert.ok(fsx.existsSync(pathx.join(t.dataDir, 'feedback-images', all[1].id + '.jpg')));
+    assert.ok(fsx.existsSync(pathx.join(t.dataDir, 'feedback-images', all[2].id + '.webp')));
+    const dump = fsx.readFileSync(pathx.join(t.dataDir, 'feedback.jsonl'), 'utf8') + t.logs.join('\n');
+    assert.ok(!dump.includes(PNG_1x1.toString('base64').slice(0, 40)), 'no base64 in jsonl or logs');
+    assert.ok(!dump.includes('data:image'));
+    // a screenshot of ~1.5 MB fits in the raised body limit
+    const big = Buffer.concat([PNG_1x1, Buffer.alloc(1500 * 1024, 7)]);
+    assert.equal((await t.post({ category: 'bug', message: 'big', screenshot: { dataUrl: dataUrl('image/png', big) } }, { 'x-forwarded-for': 's4' })).status, 200);
+  } finally { t.done(); }
+});
+
+test('screenshot: wrong MIME, spoofed magic bytes, bad base64 and oversized images are rejected with 400', async () => {
+  const t = await boot();
+  try {
+    const cases = [
+      [{ dataUrl: dataUrl('image/gif', Buffer.from('GIF89a....')) }, /PNG, JPEG or WebP/],
+      [{ dataUrl: dataUrl('image/svg+xml', Buffer.from('<svg/>')) }, /PNG, JPEG or WebP/],
+      [{ dataUrl: dataUrl('image/png', JPEG_MIN) }, /not a valid/],
+      [{ mime: 'image/jpeg', data: PNG_1x1.toString('base64') }, /not a valid/],
+      [{ dataUrl: dataUrl('image/webp', PNG_1x1) }, /not a valid/],
+      [{ dataUrl: 'data:image/png;base64,!!!!' }, /read/],
+      [{ dataUrl: 'hello' }, /read/],
+      ['just a string', /read/],
+      [{ dataUrl: dataUrl('image/png', Buffer.concat([PNG_1x1, Buffer.alloc(2 * 1024 * 1024, 1)])) }, /too large/],
+    ];
+    let i = 0;
+    for (const [screenshot, re] of cases) {
+      const r = await t.post({ category: 'bug', message: 'keep me', screenshot }, { 'x-forwarded-for': 'bad-' + (i++) });
+      assert.equal(r.status, 400, JSON.stringify(screenshot).slice(0, 60));
+      assert.match((await r.json()).error, re);
+    }
+    assert.equal(t.lines().length, 0);
+    assert.equal((await t.post({ category: 'bug', message: 'no shot', screenshot: null }, { 'x-forwarded-for': 'none' })).status, 200, 'null screenshot = no screenshot');
+  } finally { t.done(); }
+});
+
+test('screenshot: admin image endpoint needs the key, validates the id, serves the right type', async () => {
+  const off = await boot();
+  try {
+    const b = await (await off.post({ category: 'bug', message: 'x', screenshot: { dataUrl: dataUrl('image/png', PNG_1x1) } })).json();
+    assert.equal((await fetch(off.url + '/api/feedback/image/' + b.id + '.png?key=anything')).status, 404, 'hidden without FEEDBACK_ADMIN_KEY');
+  } finally { off.done(); }
+  const t = await boot({ adminKey: 'sekret' });
+  try {
+    const b = await (await t.post({ category: 'bug', message: 'with shot', screenshot: { dataUrl: dataUrl('image/jpeg', JPEG_MIN) } })).json();
+    await t.post({ category: 'idea', message: 'no shot' });
+    const base = t.url + '/api/feedback/image/';
+    assert.equal((await fetch(base + b.id + '.jpg')).status, 404);
+    assert.equal((await fetch(base + b.id + '.jpg?key=wrong')).status, 404);
+    for (const bad of ['..%2F..%2Ffeedback.jsonl', '%2e%2e%2ffeedback', 'zzzzzzzzzzzz', b.id + '.exe', b.id + '.png'])
+      assert.equal((await fetch(base + bad + '?key=sekret')).status, 404, bad);
+    const ok = await fetch(base + b.id + '.jpg?key=sekret');
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get('content-type'), /image\/jpeg/);
+    assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok(Buffer.from(await ok.arrayBuffer()).equals(JPEG_MIN));
+    assert.equal((await fetch(base + b.id, { headers: { 'x-feedback-key': 'sekret' } })).status, 200, 'extension optional, header key works');
+    const list = await (await fetch(t.url + '/api/feedback?key=sekret')).json();
+    assert.equal(list.feedback[0].screenshot.url, '/api/feedback/image/' + b.id + '.jpg?key=sekret');
+    assert.equal(list.feedback[1].screenshot, undefined);
+    const txt = await (await fetch(t.url + '/api/feedback?key=sekret&format=text')).text();
+    assert.match(txt, /Screenshot: \/api\/feedback\/image\/[a-f0-9]{12}\.jpg\?key=sekret/);
   } finally { t.done(); }
 });
