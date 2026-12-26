@@ -55,7 +55,7 @@ test('lobby explains the selected mode to host and guests; sheet + How to play l
           const more = await pg.$eval('#gm-explain [data-mode-info]', b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
           assert.ok(more, tag + ' "What\'s this mode?" visible');
           const chips = await pg.$$eval('#hr-row .hr-chip', bs => bs.map(b => b.title));
-          assert.equal(chips.length, 3, tag + ' house-rule chips');
+          assert.equal(chips.length, 4, tag + ' house-rule chips');
           chips.forEach(t => assert.ok(/:/.test(t) && t.length > 20, tag + ' house-rule tooltip: ' + t));
           if (mode !== 'classic' && w < 900) assert.ok(txt.includes('Quick Start'), tag + ' shows the house rule that is on');
         }

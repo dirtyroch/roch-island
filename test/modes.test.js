@@ -114,8 +114,8 @@ const play = (s, lv = 'hard') => {
 };
 
 test('house rules default off and normalize', () => {
-  assert.deepEqual(M.normRules({ harborBoss: true, junk: 1 }), { harborBoss: true, gentleBandit: false, quickStart: false });
-  assert.deepEqual(E.newGame(players(3), 1).rules, { harborBoss: false, gentleBandit: false, quickStart: false });
+  assert.deepEqual(M.normRules({ harborBoss: true, junk: 1 }), { harborBoss: true, gentleBandit: false, quickStart: false, blind: false });
+  assert.deepEqual(E.newGame(players(3), 1).rules, { harborBoss: false, gentleBandit: false, quickStart: false, blind: false });
 });
 
 test('Quick Start: the second starting piece is a city', () => {

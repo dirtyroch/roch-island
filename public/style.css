@@ -1045,3 +1045,14 @@ input[type=range] { width: 100%; padding: 0; margin: 8px 0; accent-color: var(--
   #tm-card h2 { margin-bottom: 8px; }
   .tm-row { margin: 6px 0; }
 }
+
+/* Blind Mode: fog tiles and a soft lift when the fog clears */
+.tile.fog text { font-family: inherit; paint-order: stroke; }
+.tile.fog-lift { animation: fogLift .8s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes fogLift { 0% { opacity: 0; transform: scale(.86); } 60% { opacity: 1; } 100% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .tile.fog-lift { animation: none; } }
+
+/* Blind Mode adds a 4th house-rule chip: keep all four on one row in the compact desktop lobby */
+#lobby.many .game-mode .hr-chip { flex: 1 1 0; min-width: 0; padding: 3px 4px; font-size: .72rem; white-space: nowrap; }
+/* Wider desktop lobbies: four chips as an even 2x2 instead of one stretched chip on its own row */
+@media (min-width: 901px) { .game-mode .hr-chip { flex: 1 1 40%; } }

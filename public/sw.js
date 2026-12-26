@@ -4,7 +4,7 @@
    - Static assets (js, css, fonts, icons, emoji, audio): stale-while-revalidate.
    - NEVER touches socket.io traffic (/socket.io/), API/server routes (/healthz, /health, /qr/, /geo.json, /api/),
      non-GET requests, or other origins. Those always go straight to the network. */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'roch-island-' + VERSION;
 const OFFLINE = '/offline.html';
 const SHELL = [

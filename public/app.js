@@ -261,6 +261,7 @@
         const setup = g.phase === 'setup' || (g.turnNo === 1 && g.step === 'roll'); // the last setup road lands in turn 1's roll step
         head = { seat: e.seat, icon: PIECE_ICON[e.piece] || '🔨', title: `${nm(e.seat)} ${setup ? 'placed' : 'built'} a ${PIECE_NAME[e.piece] || 'piece'}` };
         if (gains.length) subs.push(gainLine);
+        { const rv = fresh.filter(x => x.k === 'reveal').flatMap(x => x.hexes || []); if (rv.length) subs.push('❓ Fog lifts: ' + rv.map(hi => { const h = g.board.hexes[hi]; return h ? (h.res === 'desert' ? 'desert' : h.res === 'lake' ? 'lake' : h.res) + (h.num ? ' ' + h.num : '') : ''; }).filter(Boolean).join(', ')); }
         break;
       }
       case 'devPlay': head = { seat: e.seat, icon: '🛤️', title: `${nm(e.seat)} played Road Building` }; subs.push('2 free roads'); break;
@@ -745,9 +746,25 @@
     }
     // tiles
     const rolled = g.dice ? g.dice[0] + g.dice[1] : 0;
+    let wasFog = st.fogSeen || new Set();
+    const nowFog = new Set();
+    g.board.hexes.forEach((h, i) => { if (h.hidden) nowFog.add(i); });
+    if (nowFog.size > wasFog.size) wasFog = new Set(); // a new Blind Mode game started: no reveal animation
+    st.fogSeen = nowFog;
     g.board.hexes.forEach((h, i) => {
       const c = geo.hexes[i], cx = c.x * S, cy = c.y * S;
-      const pickable = st.mode === 'robber' && i !== g.robber && i !== g.pirate && !((g.legal && g.legal.robberBlocked) || []).includes(i);
+      const pickable = st.mode === 'robber' && i !== g.robber && i !== g.pirate && !((g.legal && g.legal.robberBlocked) || []).includes(i) && !((g.legal && g.legal.robberFog) || []).includes(i);
+      if (h.hidden) {
+        // Blind Mode: face-down land tile under illustrated mist, with a mystery ?
+        out += '<g class="tile fog" data-k="h" data-id="' + i + '"><polygon points="' + A.hexPoints(cx, cy, S - 3) + '" fill="#b9c6cf" stroke="#f3e2b3" stroke-width="6"/>' +
+          '<polygon points="' + A.hexPoints(cx, cy, S - 12) + '" fill="#cdd8de" opacity=".9"/>' +
+          '<g class="fog-mist" opacity=".95"><ellipse cx="' + (cx - 26) + '" cy="' + (cy + 20) + '" rx="40" ry="15" fill="#eef3f5"/><ellipse cx="' + (cx + 24) + '" cy="' + (cy + 26) + '" rx="38" ry="14" fill="#f6f9fa"/>' +
+          '<ellipse cx="' + (cx + 4) + '" cy="' + (cy - 34) + '" rx="34" ry="12" fill="#e6edf0"/><ellipse cx="' + (cx - 34) + '" cy="' + (cy - 14) + '" rx="22" ry="9" fill="#f6f9fa" opacity=".8"/></g>' +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="27" fill="#fbf1d6" stroke="#6b4f2a" stroke-width="3" stroke-dasharray="6 5"/>' +
+          '<text x="' + cx + '" y="' + (cy + 13) + '" text-anchor="middle" font-size="40" font-weight="900" fill="#6b4f2a">?</text></g>';
+        return;
+      }
+      const lift = wasFog.has(i) ? ' fog-lift' : '';
       if (h.res === 'lake') {
         out += `<g class="tile lake${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}" data-k="h" data-id="${i}"><polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="#e3cd93" stroke="#f3e2b3" stroke-width="6"/>` +
           `<ellipse cx="${cx}" cy="${cy - 8}" rx="${S * 0.6}" ry="${S * 0.42}" fill="#4fa3c4" stroke="#2f7f9e" stroke-width="4"/>${fishIcon(cx - 4, cy - 24, 1)}` +
@@ -760,7 +777,7 @@
           `<path d="M${cx - 30} ${cy + 6} q15 -12 30 0 t30 0" fill="none" stroke="#bfe6f0" stroke-width="5" stroke-linecap="round" opacity=".7"/></g>`;
         return;
       }
-      out += `<g class="tile${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}${h.num === rolled && st.flash && i !== g.robber ? ' hit' : ''}" data-k="h" data-id="${i}">` +
+      out += `<g class="tile${lift}${pickable ? ' pick' : ''}${st.sel && st.sel.kind === 'h' && st.sel.id === i ? ' sel' : ''}${h.num === rolled && st.flash && i !== g.robber ? ' hit' : ''}" data-k="h" data-id="${i}">` +
         `<polygon points="${A.hexPoints(cx, cy, S - 3)}" fill="${A.COLORS[h.res]}" stroke="#f3e2b3" stroke-width="6"/>${A.deco(h.res, cx, cy)}` +
         (h.num ? A.token(cx, cy, h.num) : '') + '</g>';
     });
@@ -822,7 +839,7 @@
     // pings on what just happened (new road/settlement/city, bandit move), in the mover's color
     out += pingMarkup(geo);
     // bandit
-    { const c = geo.hexes[g.robber];
+    if (g.robber !== null && g.robber !== undefined && geo.hexes[g.robber] && g.board.hexes[g.robber]) { const c = geo.hexes[g.robber];
       const grabbing = st.stealAnim && st.stealAnim.until > Date.now();
       const delay = grabbing ? Math.min(0, st.stealAnim.start - Date.now()) : 0;
       const grab = grabbing ? ` class="bandit-grab" style="--grab-ms:${st.stealAnim.grabMs}ms;animation-delay:${delay}ms"` : '';
@@ -876,7 +893,7 @@
   }
   function rulesRow(g) {
     const R = (g && g.rules) || {};
-    const on = [R.harborBoss && 'Harbor Boss', R.gentleBandit && 'Gentle Bandit', R.quickStart && 'Quick Start'].filter(Boolean);
+    const on = [R.harborBoss && 'Harbor Boss', R.gentleBandit && 'Gentle Bandit', R.quickStart && 'Quick Start', R.blind && 'Blind Mode'].filter(Boolean);
     return `<div class="snd-row"><div>House rules<small>Set by the host in the lobby</small></div><b>${esc(on.length ? on.join(', ') : 'None')}</b></div>`;
   }
   function boatMark(geo, e, color, cls) {
@@ -1138,6 +1155,7 @@
     if (st.mode === 'robber' && kind === 'h') {
       if (id === g.robber || id === g.pirate) return toast('Pick a different tile.', true);
       if (((g.legal && g.legal.robberBlocked) || []).includes(id)) return toast('Gentle Bandit: not next to a player with 2 points or fewer.', true);
+      if (((g.legal && g.legal.robberFog) || []).includes(id)) return toast('That tile is still hidden in the fog.', true);
       st.sel = { kind: 'h', id };
       const vic = (g.legal.robberVictims || {})[id] || [];
       if (vic.length > 1) { renderBoard(); return openSheet('victim', { hex: id, victims: vic }); }
